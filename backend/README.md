@@ -41,6 +41,8 @@ py -m uvicorn backend.app:app --host 0.0.0.0 --port 8000
 
 MQTT订阅主题：`home/+/+/data`，QoS 1。`/api/health`中的`mqtt`表示当前已连接，`mqtt_configured`表示是否配置了MQTT主机。
 
+可使用`py .\tools\simulate_mqtt_device.py --scenario rising`验证Broker到后端的真实MQTT软件链路。模拟器发布`status`在线消息、QoS 1数据和断开时的离线遗嘱。
+
 默认告警分级与方案一致：温度26/29/30°C、湿度60/70/75%RH、空气指数1.0/1.5/2.5、CO₂ 1000/1400/1800ppm。恢复条件默认使用对应指标的`warn_hi`，实际使用时应通过`PUT /api/threshold`按房间基线调整。
 
 超限和恢复均要求连续3次有效采样，避免单点噪声产生告警。设备超过90秒未上报时，在设备查询过程中生成设备离线告警；设备重新上线后自动恢复该告警。

@@ -1,7 +1,9 @@
 import tempfile
 import unittest
+import json
 from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from backend import app as backend
@@ -340,6 +342,39 @@ class BackendTests(unittest.TestCase):
             self.assertEqual(client.get("/api/health").status_code, 200)
         finally:
             backend.API_KEY = original
+
+    def test_mqtt_data_callback_parses_and_stores_reading(self) -> None:
+        payload = backend.ReadingIn(
+            device_id="mqtt-device",
+            room="dorm-mqtt",
+            ts=1000,
+            co2_ppm=1200,
+        ).model_dump()
+        message = SimpleNamespace(
+            topic="home/dorm-mqtt/mqtt-device/data",
+            payload=json.dumps(payload).encode("utf-8"),
+        )
+        backend.mqtt_message(None, None, message)
+        latest = backend.latest("mqtt-device")
+        self.assertEqual(len(latest), 1)
+        self.assertEqual(latest[0]["co2_ppm"], 1200)
+
+    def test_mqtt_status_callback_updates_device_state(self) -> None:
+        backend.create_device(
+            backend.DeviceCreate(device_id="mqtt-status", room="dorm-mqtt")
+        )
+        online = SimpleNamespace(
+            topic="home/dorm-mqtt/mqtt-status/status",
+            payload=b"online",
+        )
+        offline = SimpleNamespace(
+            topic="home/dorm-mqtt/mqtt-status/status",
+            payload=b"offline",
+        )
+        backend.mqtt_status_message(None, None, online)
+        self.assertEqual(backend.device_detail("mqtt-status")["online"], 1)
+        backend.mqtt_status_message(None, None, offline)
+        self.assertEqual(backend.device_detail("mqtt-status")["online"], 0)
 
 
 if __name__ == "__main__":

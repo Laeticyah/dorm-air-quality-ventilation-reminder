@@ -49,6 +49,16 @@ py .\tools\simulate_device.py --scenario window --count 12 --interval 2
 
 可用场景包括 `normal`、`rising`、`window`、`spike` 和 `error`。模拟数据采用与ESP32一致的REST读数格式，并包含预留的 `co2_ppm`、`co2_valid` 和 `sensor_status` 字段。
 
+通过MQTT模拟真实设备链路：
+
+```powershell
+py .\tools\simulate_mqtt_device.py --scenario rising --count 12
+py .\tools\simulate_mqtt_device.py --scenario window --count 8
+py .\tools\simulate_mqtt_device.py --scenario rising --count 4 --offline-after 2
+```
+
+MQTT模拟器会发布在线状态、QoS 1读数和离线遗嘱，主题格式与ESP32固件一致。
+
 后端还提供：
 
 - `GET /api/summary`：总览统计；

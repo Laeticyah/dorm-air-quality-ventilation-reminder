@@ -375,6 +375,8 @@ def _recent_alarm_exists(
 
 
 def update_device_status(device_id: str, online: bool, timestamp: int | None = None) -> None:
+    if online and timestamp is None:
+        timestamp = int(time.time())
     with _db_lock, closing(connect_db()) as db:
         db.execute(
             "UPDATE device SET online=?, last_seen=COALESCE(?, last_seen) WHERE device_id=?",
@@ -412,7 +414,7 @@ def mqtt_connected(
     _client: Any, _userdata: Any, _flags: Any, reason_code: Any, _properties: Any
 ) -> None:
     global _mqtt_connected
-    _mqtt_connected = int(reason_code) == 0
+    _mqtt_connected = not reason_code.is_failure
     if _mqtt_connected:
         logger.info("MQTT connected to %s:%s", MQTT_HOST, MQTT_PORT)
     else:
