@@ -126,12 +126,15 @@ class BackendTests(unittest.TestCase):
                 room="dorm-302",
                 ts=1000,
                 co2_ppm=900,
+                rs_kohm=15.3,
             )
         )
         client = TestClient(backend.app)
         response = client.get("/api/export.csv?from=900&to=1100")
         self.assertEqual(response.status_code, 200)
         self.assertIn("co2_ppm", response.text)
+        self.assertIn("rs_kohm", response.text)
+        self.assertIn("15.3", response.text)
         self.assertIn("900", response.text)
 
     def test_device_detail_and_update(self) -> None:
@@ -358,6 +361,101 @@ class BackendTests(unittest.TestCase):
         latest = backend.latest("mqtt-device")
         self.assertEqual(len(latest), 1)
         self.assertEqual(latest[0]["co2_ppm"], 1200)
+
+    def test_mqtt_legacy_environment_format_is_normalized_and_stored(self) -> None:
+        payload = {
+            "ts": 1000,
+            "dev": "lkc",
+            "room": "dorm-314",
+            "t": 26.4,
+            "h": 68.2,
+            "rs": 15.3,
+            "aq": 1.18,
+            "rssi": -55,
+        }
+        message = SimpleNamespace(
+            topic="dorm/dorm-314/env",
+            payload=json.dumps(payload).encode("utf-8"),
+        )
+
+        backend.mqtt_message(None, None, message)
+
+        latest = backend.latest("lkc")
+        self.assertEqual(len(latest), 1)
+        self.assertEqual(latest[0]["room"], "dorm-314")
+        self.assertEqual(latest[0]["temp"], 26.4)
+        self.assertEqual(latest[0]["humi"], 68.2)
+        self.assertEqual(latest[0]["aq_index"], 1.18)
+        self.assertEqual(latest[0]["rs_kohm"], 15.3)
+        self.assertIsNone(latest[0]["co2_ppm"])
+        self.assertEqual(latest[0]["co2_valid"], 0)
+
+    def test_readings_page_returns_multiple_rows_with_rs_values(self) -> None:
+        for timestamp, rs in ((1000, 15.3), (1005, 14.8), (1010, 14.2)):
+            backend.save_reading(
+                backend.ReadingIn(
+                    device_id="lkc",
+                    room="dorm-314",
+                    ts=timestamp,
+                    rs_kohm=rs,
+                )
+            )
+
+        rows = backend.readings_page(device_id="lkc", limit=2)
+
+        self.assertEqual([row["ts"] for row in rows], [1010, 1005])
+        self.assertEqual([row["rs_kohm"] for row in rows], [14.2, 14.8])
+
+    def test_init_db_adds_rs_column_to_existing_readings_table(self) -> None:
+        original_path = backend.DB_PATH
+        legacy_path = Path(self.temp_dir.name) / "legacy.db"
+        try:
+            backend.DB_PATH = legacy_path
+            with closing(backend.connect_db()) as db:
+                db.execute(
+                    """
+                    CREATE TABLE reading (
+                        device_id TEXT NOT NULL, ts INTEGER NOT NULL,
+                        temp REAL, humi REAL, aq_raw INTEGER, aq_index REAL,
+                        co2_ppm REAL, co2_valid INTEGER NOT NULL DEFAULT 1,
+                        sensor_status TEXT NOT NULL DEFAULT 'OK', lux REAL,
+                        rssi INTEGER, flag TEXT NOT NULL
+                    )
+                    """
+                )
+            backend.init_db()
+            with closing(backend.connect_db()) as db:
+                columns = {
+                    row["name"] for row in db.execute("PRAGMA table_info(reading)")
+                }
+            self.assertIn("rs_kohm", columns)
+        finally:
+            backend.DB_PATH = original_path
+
+    def test_mqtt_legacy_status_updates_unique_device_in_room(self) -> None:
+        backend.save_reading(
+            backend.ReadingIn(device_id="lkc", room="dorm-314", ts=1000)
+        )
+        message = SimpleNamespace(
+            topic="dorm/dorm-314/status",
+            payload=b"offline",
+        )
+
+        backend.mqtt_legacy_status_message(None, None, message)
+
+        self.assertEqual(backend.device_detail("lkc")["online"], 0)
+
+    def test_mqtt_legacy_environment_rejects_topic_room_mismatch(self) -> None:
+        message = SimpleNamespace(
+            topic="dorm/dorm-314/env",
+            payload=json.dumps(
+                {"dev": "lkc", "room": "dorm-other", "t": 26, "h": 60, "aq": 1.2}
+            ).encode("utf-8"),
+        )
+
+        backend.mqtt_message(None, None, message)
+
+        self.assertEqual(backend.latest("lkc"), [])
 
     def test_mqtt_status_callback_updates_device_state(self) -> None:
         backend.create_device(

@@ -35,6 +35,8 @@ MQTT_PASSWORD = os.getenv("MQTT_PASSWORD", "")
 MQTT_TLS = os.getenv("MQTT_TLS", "0").lower() in {"1", "true", "yes", "on"}
 MQTT_TOPIC = "home/+/+/data"
 MQTT_STATUS_TOPIC = "home/+/+/status"
+MQTT_LEGACY_TOPIC = "dorm/+/env"
+MQTT_LEGACY_STATUS_TOPIC = "dorm/+/status"
 ONLINE_TIMEOUT_SECONDS = int(os.getenv("ONLINE_TIMEOUT_SECONDS", "90"))
 ALARM_DEDUP_SECONDS = int(os.getenv("ALARM_DEDUP_SECONDS", str(15 * 60)))
 CONSECUTIVE_LIMIT = int(os.getenv("CONSECUTIVE_LIMIT", "3"))
@@ -83,6 +85,7 @@ class ReadingIn(BaseModel):
     humi: float | None = Field(default=None, ge=0, le=100)
     aq_raw: int | None = None
     aq_index: float | None = None
+    rs_kohm: float | None = Field(default=None, ge=0)
     co2_ppm: float | None = Field(default=None, ge=0, le=10000)
     co2_valid: bool = True
     sensor_status: str = Field(default="OK", max_length=20)
@@ -155,6 +158,7 @@ def init_db() -> None:
                 humi REAL,
                 aq_raw INTEGER,
                 aq_index REAL,
+                rs_kohm REAL,
                 co2_ppm REAL,
                 co2_valid INTEGER NOT NULL DEFAULT 1,
                 sensor_status TEXT NOT NULL DEFAULT 'OK',
@@ -225,6 +229,8 @@ def init_db() -> None:
             db.execute(
                 "ALTER TABLE reading ADD COLUMN sensor_status TEXT NOT NULL DEFAULT 'OK'"
             )
+        if "rs_kohm" not in columns:
+            db.execute("ALTER TABLE reading ADD COLUMN rs_kohm REAL")
         alarm_columns = {
             row["name"] for row in db.execute("PRAGMA table_info(alarm)").fetchall()
         }
@@ -252,10 +258,10 @@ def save_reading(payload: ReadingIn) -> dict[str, Any]:
         db.execute(
             """
             INSERT INTO reading(
-                device_id, ts, temp, humi, aq_raw, aq_index,
+                device_id, ts, temp, humi, aq_raw, aq_index, rs_kohm,
                 co2_ppm, co2_valid, sensor_status, lux, rssi, flag
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 payload.device_id,
@@ -264,6 +270,7 @@ def save_reading(payload: ReadingIn) -> dict[str, Any]:
                 payload.humi,
                 payload.aq_raw,
                 payload.aq_index,
+                payload.rs_kohm,
                 payload.co2_ppm,
                 1 if payload.co2_valid else 0,
                 payload.sensor_status,
@@ -395,7 +402,30 @@ def update_device_status(device_id: str, online: bool, timestamp: int | None = N
 
 def mqtt_message(_client: Any, _userdata: Any, message: Any) -> None:
     try:
-        payload = ReadingIn.model_validate(json.loads(message.payload.decode("utf-8")))
+        payload_data = json.loads(message.payload.decode("utf-8"))
+        if message.topic.startswith("dorm/"):
+            parts = message.topic.split("/")
+            if len(parts) != 3 or parts[0] != "dorm" or parts[2] != "env":
+                raise ValueError("unsupported legacy MQTT topic")
+            room = parts[1]
+            if payload_data.get("room") != room:
+                raise ValueError("legacy MQTT topic room does not match payload")
+            payload_data = {
+                "device_id": payload_data.get("dev"),
+                "room": room,
+                "ts": payload_data.get("ts"),
+                "temp": payload_data.get("t"),
+                "humi": payload_data.get("h"),
+                "aq_raw": payload_data.get("aq_raw"),
+                "aq_index": payload_data.get("aq"),
+                "rs_kohm": payload_data.get("rs"),
+                "co2_ppm": None,
+                "co2_valid": False,
+                "sensor_status": payload_data.get("sensor_status", "OK"),
+                "rssi": payload_data.get("rssi"),
+                "flag": payload_data.get("flag", "OK"),
+            }
+        payload = ReadingIn.model_validate(payload_data)
         save_reading(payload)
     except Exception as exc:
         logger.warning("ignored invalid MQTT payload: %s", exc)
@@ -408,6 +438,27 @@ def mqtt_status_message(_client: Any, _userdata: Any, message: Any) -> None:
     device_id = parts[2]
     status = message.payload.decode("utf-8", errors="replace").strip().lower()
     update_device_status(device_id, status == "online")
+
+
+def mqtt_legacy_status_message(_client: Any, _userdata: Any, message: Any) -> None:
+    parts = message.topic.split("/")
+    if len(parts) != 3 or parts[0] != "dorm" or parts[2] != "status":
+        return
+    status = message.payload.decode("utf-8", errors="replace").strip().lower()
+    if status not in {"online", "offline"}:
+        logger.warning("ignored invalid legacy MQTT status: %s", status)
+        return
+    with _db_lock, closing(connect_db()) as db:
+        devices = db.execute(
+            "SELECT device_id FROM device WHERE room=?", (parts[1],)
+        ).fetchall()
+    if len(devices) != 1:
+        if len(devices) > 1:
+            logger.warning(
+                "ignored ambiguous legacy MQTT status for room %s", parts[1]
+            )
+        return
+    update_device_status(devices[0]["device_id"], status == "online")
 
 
 def mqtt_connected(
@@ -443,8 +494,18 @@ def start_mqtt() -> None:
     if MQTT_TLS:
         _mqtt_client.tls_set()
     _mqtt_client.message_callback_add(MQTT_STATUS_TOPIC, mqtt_status_message)
+    _mqtt_client.message_callback_add(
+        MQTT_LEGACY_STATUS_TOPIC, mqtt_legacy_status_message
+    )
     _mqtt_client.connect(MQTT_HOST, MQTT_PORT, keepalive=30)
-    _mqtt_client.subscribe([(MQTT_TOPIC, 1), (MQTT_STATUS_TOPIC, 1)])
+    _mqtt_client.subscribe(
+        [
+            (MQTT_TOPIC, 1),
+            (MQTT_STATUS_TOPIC, 1),
+            (MQTT_LEGACY_TOPIC, 1),
+            (MQTT_LEGACY_STATUS_TOPIC, 1),
+        ]
+    )
     _mqtt_client.loop_start()
 
 
@@ -1109,7 +1170,7 @@ def export_csv(
             ).fetchall()
     fields = [
         "id", "device_id", "room", "ts", "temp", "humi", "aq_raw",
-        "aq_index", "co2_ppm", "co2_valid", "sensor_status", "lux",
+        "aq_index", "rs_kohm", "co2_ppm", "co2_valid", "sensor_status", "lux",
         "rssi", "flag",
     ]
     output = io.StringIO(newline="")

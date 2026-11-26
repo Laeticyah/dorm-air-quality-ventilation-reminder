@@ -39,7 +39,11 @@ py -m uvicorn backend.app:app --host 0.0.0.0 --port 8000
 - `GET/POST /api/ventilation-events`
 - `GET /api/ventilation-events/{event_id}/analysis`：分析通风前后CO₂变化
 
-MQTT订阅主题：`home/+/+/data`，QoS 1。`/api/health`中的`mqtt`表示当前已连接，`mqtt_configured`表示是否配置了MQTT主机。
+MQTT订阅主题：`home/+/+/data`和`dorm/+/env`，QoS 1。`/api/health`中的`mqtt`表示当前已连接，`mqtt_configured`表示是否配置了MQTT主机。
+
+兼容旧版ESP32固件的`dorm/{room}/env`消息格式：`dev`→`device_id`、`t`→`temp`、`h`→`humi`、`aq`→`aq_index`、`rs`→`rs_kohm`。MQ-135的`aq`按相对指数处理，不会作为CO₂；`dorm/{room}/status`仅在该房间对应唯一设备时更新设备状态。新固件仍建议使用`home/{room}/{device_id}/data`标准主题和标准JSON字段。
+
+读数会写入SQLite。Docker部署使用`air_data`数据卷持久化，默认保留30天；`GET /api/readings/page?device_id=...&limit=100`返回最新历史记录，包含`rs_kohm`。监控页以滚动表格显示最近100条采样，并每5秒刷新。
 
 可使用`py .\tools\simulate_mqtt_device.py --scenario rising`验证Broker到后端的真实MQTT软件链路。模拟器发布`status`在线消息、QoS 1数据和断开时的离线遗嘱。
 
