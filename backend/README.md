@@ -5,7 +5,7 @@
 ```powershell
 py -m pip install -r .\backend\requirements.txt
 $env:AIR_DB_PATH = "$PWD\backend\air_monitor.db"
-$env:MQTT_HOST = "127.0.0.1"
+$env:MQTT_HOST = "124.222.21.163"
 py -m uvicorn backend.app:app --host 0.0.0.0 --port 8000
 ```
 

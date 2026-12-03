@@ -3,75 +3,859 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>宿舍空气质量监测台</title>
+  <meta name="theme-color" content="#153a35">
+  <meta name="description" content="宿舍空气质量监测与通风提醒">
+  <link rel="icon" href="data:,">
+  <title>宿舍空气 · 环境监测</title>
   <style>
-    :root{--ink:#17324d;--muted:#667789;--teal:#1d8a78;--teal-soft:#e4f2ee;--orange:#d8892d;--orange-soft:#fff2dc;--red:#c94e4e;--red-soft:#fbe8e8;--blue:#3d78b2;--line:#cbd6df;--bg:#edf1f4;--card:#fff}
-    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft YaHei","SimSun",Arial,sans-serif;font-size:14px}
-    header{height:64px;background:#24445d;color:#fff;padding:0 24px;display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #1d8a78}
-    header h1{font-size:20px;margin:0;font-weight:600}header p{font-size:12px;margin:3px 0 0;color:#c5d3dd}
-    .layout{display:flex;min-height:calc(100vh - 64px)}.sidebar{width:205px;background:#fff;border-right:1px solid var(--line);padding:16px 0}.sidebar-title{padding:0 18px 12px;color:#8a98a6;font-size:12px;border-bottom:1px solid #e6ebef}.nav-item{display:block;padding:12px 18px;color:#445a6d;text-decoration:none;border-left:3px solid transparent;cursor:pointer}.nav-item:hover,.nav-item.active{background:#eaf4f1;color:var(--teal);border-left-color:var(--teal)}
-    main{flex:1;max-width:1250px;margin:0 auto;padding:20px 24px 36px}.breadcrumb{color:var(--muted);font-size:12px;margin-bottom:14px}.toolbar,.card{background:var(--card);border:1px solid var(--line);border-radius:3px;box-shadow:0 1px 3px #17324d12}
-    .toolbar{padding:11px 13px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}.toolbar label{font-size:13px;color:var(--muted)}
-    select,input,button{font:inherit;border:1px solid var(--line);border-radius:8px;padding:.5rem .65rem;background:#fff;color:var(--ink)}button{cursor:pointer;background:var(--teal);color:#fff;border-color:var(--teal)}button.secondary{background:#fff;color:var(--ink)}button.danger{background:#fff;color:var(--red);border-color:#f0b5b5}
-    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.card{padding:15px}.card h2,.card h3{margin:.1rem 0 .7rem}.card h2{font-size:16px}.card h3{font-size:15px}
-    .overview{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}.overview-card{padding:14px 16px;border:1px solid var(--line);border-top:3px solid var(--teal);background:#fff}.overview-label{font-size:13px;color:var(--muted)}.overview-value{font-size:24px;font-weight:700;margin-top:7px}.overview-value.good{color:var(--teal)}.overview-value.warn{color:var(--orange)}.overview-value.bad{color:var(--red)}
-    .metric{font-size:2rem;font-weight:800;color:var(--teal)}.meta{color:var(--muted);font-size:.86rem;line-height:1.7}.status{border-radius:999px;padding:.25rem .55rem;font-size:.78rem;background:var(--teal-soft);color:var(--teal)}.status.warn{background:var(--orange-soft);color:var(--orange)}.status.offline{background:var(--red-soft);color:var(--red)}
-    .section{margin-top:14px}.section-title{display:flex;justify-content:space-between;align-items:center;gap:1rem;border-bottom:1px solid #e6ebef;padding-bottom:10px;margin-bottom:12px}.section-title h2{font-size:16px}
-    canvas{width:100%;height:280px;background:#fff;border:1px solid var(--line);border-radius:2px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:620px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #e3e9ee;font-size:13px}th{color:#536a7b;font-weight:600;background:#f3f6f8}tbody tr:hover{background:#f8fbfc}.reading-scroll{max-height:360px;overflow:auto}.reading-scroll thead th{position:sticky;top:0;z-index:1}
-    .alarm-high{color:var(--red);font-weight:700}.alarm-mid{color:var(--orange);font-weight:700}.empty{color:var(--muted);padding:.8rem 0}.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem}.form-grid label{display:flex;flex-direction:column;gap:.25rem;color:var(--muted);font-size:.78rem}.notice{font-size:.82rem;color:var(--muted);margin:.65rem 0 0}
-    .toast{position:fixed;right:20px;bottom:20px;z-index:5;max-width:320px;padding:11px 16px;border-radius:3px;background:var(--ink);color:#fff;box-shadow:0 4px 12px #17324d33;opacity:0;transform:translateY(12px);pointer-events:none;transition:.2s}.toast.show{opacity:1;transform:translateY(0)}.toast.error{background:var(--red)}
-    @media(max-width:800px){.sidebar{width:56px}.sidebar-title{display:none}.nav-item{font-size:0;text-align:center;padding:14px 0}.nav-item::first-letter{font-size:18px}.overview{grid-template-columns:repeat(2,1fr)}}@media(max-width:600px){header{height:auto;min-height:64px;padding:12px 14px}.layout{display:block}.sidebar{width:100%;height:auto;padding:0;display:flex;border-right:0;border-bottom:1px solid var(--line)}.sidebar-title{display:none}.nav-item{font-size:12px;padding:9px 12px;border-left:0;border-bottom:3px solid transparent}.nav-item.active{border-left:0;border-bottom-color:var(--teal)}main{padding:14px 10px 24px}.toolbar>*{width:100%}.toolbar button{width:auto}.overview{grid-template-columns:repeat(2,1fr)}}
+    :root {
+      color-scheme: light;
+      --ink: #1d302d;
+      --muted: #64736e;
+      --line: #dce5df;
+      --paper: #f3f6f1;
+      --surface: #fff;
+      --green: #176b58;
+      --green-dark: #153a35;
+      --green-soft: #e6f2ec;
+      --amber: #a45d12;
+      --amber-soft: #fff1dc;
+      --red: #a73535;
+      --red-soft: #fbe9e6;
+      --blue: #396689;
+      --shadow: 0 12px 30px rgb(22 52 43 / 6%);
+      font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; color: var(--ink); background: var(--paper); font-size: 14px; }
+    button, select, input { font: inherit; }
+    button, select, input { min-height: 42px; }
+    button {
+      border: 1px solid var(--green);
+      border-radius: 9px;
+      padding: 0 14px;
+      color: #fff;
+      background: var(--green);
+      cursor: pointer;
+      font-weight: 650;
+      transition: background .16s ease, transform .16s ease;
+    }
+    button:hover { background: #105544; }
+    button:active { transform: translateY(1px); }
+    button:disabled { opacity: .58; cursor: wait; }
+    button.secondary { color: var(--ink); border-color: var(--line); background: #fff; }
+    button.secondary:hover { border-color: #9fb6aa; background: #f8fbf8; }
+    button.quiet { color: var(--green); border-color: transparent; background: transparent; }
+    button.quiet:hover { background: var(--green-soft); }
+    button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 3px solid #e49a39;
+      outline-offset: 3px;
+    }
+    a { color: inherit; }
+
+    .topbar {
+      min-height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 12px clamp(16px, 3vw, 42px);
+      color: #f7fbf8;
+      background: var(--green-dark);
+      border-bottom: 3px solid #83b493;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 40px; height: 40px; display: grid; place-items: center;
+      border: 1px solid #86b69f; border-radius: 12px; color: #c3e6cf;
+      background: #244e43; font-size: 21px;
+    }
+    .brand h1 { margin: 0; font-size: 17px; letter-spacing: .02em; }
+    .brand p { margin: 4px 0 0; color: #c0d3ca; font-size: 12px; }
+    .top-meta { display: flex; align-items: center; gap: 12px; }
+    .api-pill {
+      display: inline-flex; align-items: center; gap: 8px; padding: 8px 11px;
+      border: 1px solid #49675c; border-radius: 999px; color: #e4eee8;
+      background: #1d443b; font-size: 12px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #b6c4bd; }
+    .dot.good { background: #8bd19e; box-shadow: 0 0 0 3px rgb(139 209 158 / 17%); }
+    .dot.bad { background: #ff9a86; }
+    .top-time { color: #c0d3ca; font-size: 12px; }
+
+    .shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: calc(100vh - 72px); }
+    .sidebar {
+      padding: 24px 14px; border-right: 1px solid var(--line); background: #fbfcfa;
+    }
+    .side-label { margin: 0 12px 10px; color: #7a8982; font-size: 10px; font-weight: 750; letter-spacing: .13em; }
+    .nav { display: grid; gap: 4px; }
+    .nav a {
+      min-height: 42px; display: flex; align-items: center; gap: 11px; padding: 0 12px;
+      color: #53645d; border-radius: 8px; text-decoration: none; font-weight: 600;
+    }
+    .nav a:hover, .nav a[aria-current="page"] { color: var(--green); background: var(--green-soft); }
+    .nav-icon { width: 19px; text-align: center; font-size: 16px; }
+    .sidebar-note {
+      margin: 30px 6px 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px;
+      color: var(--muted); background: #f4f8f3; font-size: 12px; line-height: 1.65;
+    }
+    .sidebar-note strong { display: block; margin-bottom: 5px; color: var(--ink); }
+
+    main { width: min(1480px, 100%); margin: 0 auto; padding: 28px clamp(16px, 3vw, 42px) 48px; }
+    .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 20px; }
+    .eyebrow { margin: 0 0 7px; color: var(--green); font-size: 11px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+    .page-heading h2 { margin: 0; font-size: clamp(24px, 3vw, 34px); letter-spacing: -.035em; }
+    .page-heading p { max-width: 620px; margin: 8px 0 0; color: var(--muted); line-height: 1.6; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+    label { color: var(--muted); font-size: 12px; font-weight: 650; }
+    select, input {
+      min-width: 130px; padding: 0 11px; color: var(--ink); background: #fff;
+      border: 1px solid var(--line); border-radius: 8px;
+    }
+    .field { display: grid; gap: 6px; }
+    .section { margin-top: 20px; scroll-margin-top: 20px; }
+    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 12px; }
+    .section-head h3 { margin: 0; font-size: 16px; letter-spacing: -.01em; }
+    .section-head p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .surface { border: 1px solid var(--line); border-radius: 13px; background: var(--surface); box-shadow: var(--shadow); }
+
+    .notice {
+      display: none; align-items: flex-start; gap: 10px; margin: 0 0 14px; padding: 12px 14px;
+      border: 1px solid #edc88f; border-radius: 10px; color: #74420d; background: var(--amber-soft);
+      line-height: 1.5;
+    }
+    .notice.show { display: flex; }
+    .notice.error { border-color: #e4aaa3; color: #842e2e; background: var(--red-soft); }
+    .notice strong { display: block; }
+
+    .hero {
+      display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(230px, .65fr);
+      gap: 20px; padding: clamp(18px, 2.7vw, 28px); color: #f7fbf8;
+      background: var(--green-dark); border: 1px solid #234a40; border-radius: 14px;
+      box-shadow: 0 16px 34px rgb(21 58 53 / 13%);
+    }
+    .hero-label { color: #b7d2c4; font-size: 11px; font-weight: 750; letter-spacing: .1em; }
+    .hero h3 { margin: 8px 0 5px; font-size: clamp(23px, 3vw, 32px); letter-spacing: -.03em; }
+    .hero-copy { margin: 0; color: #cfddd5; line-height: 1.65; }
+    .hero-side {
+      align-self: stretch; display: flex; flex-direction: column; justify-content: space-between;
+      gap: 15px; padding: 16px 0 0 20px; border-left: 1px solid #49675c;
+    }
+    .hero-side .meta { color: #bed0c6; font-size: 12px; }
+    .state-chip {
+      display: inline-flex; align-items: center; gap: 8px; width: fit-content; padding: 8px 11px;
+      border: 1px solid #597369; border-radius: 999px; color: #dcebe1; background: #21483d;
+      font-size: 12px; font-weight: 750;
+    }
+    .state-chip.warn { color: #ffe2b7; border-color: #8b672f; background: #554323; }
+    .state-chip.bad { color: #ffd1c9; border-color: #8a4c45; background: #512e2b; }
+    .state-chip .dot { background: #8bd19e; }
+    .state-chip.warn .dot { background: #edb45f; }
+    .state-chip.bad .dot { background: #ff8e7a; }
+
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+    .metric-card { min-height: 142px; padding: 17px; }
+    .metric-top { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 12px; font-weight: 700; }
+    .metric-symbol { color: #82948a; font-size: 15px; }
+    .metric-value { margin-top: 17px; font-size: clamp(25px, 3vw, 34px); font-weight: 760; letter-spacing: -.05em; }
+    .metric-unit { margin-left: 5px; color: var(--muted); font-size: 12px; font-weight: 550; letter-spacing: 0; }
+    .metric-foot { margin-top: 7px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .metric-card.accent { border-top: 3px solid var(--green); }
+    .metric-card.warning { border-top: 3px solid #d3923d; }
+
+    .grid-two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, .8fr); gap: 14px; }
+    .panel { padding: 18px; }
+    .chart-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .chart-controls select { min-width: 115px; min-height: 36px; font-size: 12px; }
+    .chart-wrap { position: relative; min-height: 250px; margin-top: 14px; }
+    canvas { display: block; width: 100%; height: 250px; }
+    .chart-empty {
+      position: absolute; inset: 0; display: grid; place-items: center; padding: 20px;
+      color: var(--muted); text-align: center; pointer-events: none;
+    }
+    .chart-summary { min-height: 20px; margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+    .summary-list { display: grid; gap: 0; margin: 8px 0 0; }
+    .summary-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 13px 0; border-top: 1px solid #edf1ed; }
+    .summary-row:first-child { border-top: 0; }
+    .summary-name { color: var(--muted); font-size: 12px; }
+    .summary-value { text-align: right; font-weight: 700; }
+    .summary-value small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; font-weight: 450; }
+
+    .table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; min-width: 650px; }
+    th, td { padding: 11px 13px; border-bottom: 1px solid #edf1ed; text-align: left; white-space: nowrap; }
+    th { color: #61736b; background: #f6f8f5; font-size: 11px; font-weight: 750; }
+    td { color: #30423b; font-size: 12px; }
+    tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: #fafcf9; }
+    .scroll-table { max-height: 360px; overflow: auto; }
+    .scroll-table thead th { position: sticky; z-index: 1; top: 0; }
+    .pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 999px; color: var(--green); background: var(--green-soft); font-size: 11px; font-weight: 700; }
+    .pill.warn { color: var(--amber); background: var(--amber-soft); }
+    .pill.bad { color: var(--red); background: var(--red-soft); }
+    .empty { padding: 26px 16px; color: var(--muted); text-align: center; line-height: 1.6; }
+    .alarm-list { display: grid; gap: 9px; }
+    .alarm-item { display: grid; grid-template-columns: 7px minmax(0, 1fr) auto; align-items: start; gap: 11px; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+    .alarm-mark { width: 7px; height: 100%; min-height: 38px; border-radius: 99px; background: #d3923d; }
+    .alarm-mark.high { background: #bf584d; }
+    .alarm-title { font-weight: 750; }
+    .alarm-copy { margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+    .alarm-actions { display: flex; align-items: center; gap: 8px; }
+    .alarm-actions button { min-height: 34px; padding: 0 10px; font-size: 11px; }
+    .device-status { display: inline-flex; align-items: center; gap: 6px; }
+    .device-status::before { width: 7px; height: 7px; border-radius: 50%; background: #3c9870; content: ""; }
+    .device-status.offline::before { background: #bb594e; }
+    .settings-grid { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)) auto; align-items: end; gap: 10px; }
+    .settings-grid input, .settings-grid select { width: 100%; }
+    .helper { margin: 11px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+    .toast {
+      position: fixed; z-index: 10; right: 20px; bottom: 20px; max-width: min(380px, calc(100vw - 32px));
+      padding: 13px 16px; border: 1px solid #315e50; border-radius: 10px;
+      color: white; background: #183f35; box-shadow: 0 12px 30px rgb(0 0 0 / 18%);
+      opacity: 0; transform: translateY(10px); pointer-events: none; transition: .2s ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.error { border-color: #8a4440; background: #702f2f; }
+    .visually-hidden {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+      clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+    footer { margin-top: 24px; padding-top: 15px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; line-height: 1.6; }
+
+    @media (max-width: 1080px) {
+      .shell { grid-template-columns: 180px minmax(0, 1fr); }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-two { grid-template-columns: 1fr; }
+      .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 720px) {
+      .shell { display: block; }
+      .sidebar { position: sticky; z-index: 4; top: 0; padding: 7px 10px; border-right: 0; border-bottom: 1px solid var(--line); }
+      .side-label, .sidebar-note { display: none; }
+      .nav { display: flex; overflow: auto; gap: 3px; }
+      .nav a { flex: 0 0 auto; min-height: 40px; padding: 0 10px; font-size: 12px; }
+      .nav-icon { display: none; }
+      main { padding-top: 20px; }
+      .page-heading { display: block; }
+      .toolbar { justify-content: flex-start; margin-top: 14px; }
+      .hero { grid-template-columns: 1fr; }
+      .hero-side { padding: 14px 0 0; border-left: 0; border-top: 1px solid #49675c; }
+      .section-head { align-items: flex-start; }
+      .chart-controls { width: 100%; }
+      .chart-controls select { flex: 1; }
+    }
+    @media (max-width: 480px) {
+      .topbar { min-height: 64px; padding: 10px 14px; }
+      .brand h1 { font-size: 14px; }
+      .brand p, .top-time { display: none; }
+      .api-pill { padding: 7px 9px; font-size: 10px; }
+      main { padding: 18px 12px 34px; }
+      .metrics { gap: 8px; }
+      .metric-card { min-height: 128px; padding: 13px; }
+      .metric-value { margin-top: 14px; font-size: 27px; }
+      .panel { padding: 14px; }
+      .settings-grid { grid-template-columns: 1fr 1fr; }
+      .settings-grid button { grid-column: 1 / -1; }
+      .alarm-item { grid-template-columns: 6px minmax(0, 1fr); }
+      .alarm-actions { grid-column: 2; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
   </style>
 </head>
 <body>
-<header><div><h1>宿舍空气质量监测系统</h1><p>环境监测与通风提醒平台</p></div><span id="health" class="status">连接中</span></header>
-<div class="layout"><aside class="sidebar"><div class="sidebar-title">系统菜单</div><a class="nav-item active" href="#overview">▣ 监测总览</a><a class="nav-item" href="#trend">▤ 历史趋势</a><a class="nav-item" href="#alarms">⚠ 告警管理</a><a class="nav-item" href="#settings">⚙ 阈值设置</a></aside><main>
-  <div class="breadcrumb">首页 / 监测总览</div>
-  <section class="toolbar">
-    <label>设备 <select id="device"><option value="">全部设备</option></select></label>
-    <label>趋势指标 <select id="metric"><option value="co2_ppm">CO₂浓度</option><option value="aq_index">空气指数</option><option value="temp">温度</option><option value="humi">湿度</option><option value="aq_raw">原始ADC</option><option value="lux">光照</option></select></label>
-    <label>聚合 <select id="bucket"><option value="1m">1分钟</option><option value="1h">1小时</option><option value="raw">原始</option></select></label>
-    <button id="refresh">刷新数据</button><button id="exportCsv" class="secondary">导出CSV</button><button id="toggleSettings" class="secondary">阈值设置</button>
-  </section>
-  <section id="overview" class="overview">
-    <article class="overview-card"><div class="overview-label">设备总数</div><div id="deviceCount" class="overview-value">--</div></article>
-    <article class="overview-card"><div class="overview-label">在线设备</div><div id="onlineCount" class="overview-value good">--</div></article>
-    <article class="overview-card"><div class="overview-label">未确认告警</div><div id="alarmCount" class="overview-value">--</div></article>
-    <article class="overview-card"><div class="overview-label">最近刷新</div><div id="lastRefresh" class="overview-value" style="font-size:1rem">--</div></article>
-  </section>
-  <section id="cards" class="grid"></section>
-  <section class="card section"><div class="section-title"><h2>实时采样记录</h2><span id="readingCount" class="meta">最近100条 · 每5秒更新</span></div><div id="readingTable" class="table-wrap reading-scroll"><table><thead><tr><th>时间</th><th>设备</th><th>温度 °C</th><th>湿度 %RH</th><th>Rs kΩ</th><th>空气指数</th><th>原始ADC</th><th>Wi-Fi dBm</th><th>状态</th></tr></thead><tbody id="readingRows"><tr><td colspan="9" class="empty">等待设备上报数据</td></tr></tbody></table></div></section>
-  <section id="trend" class="card section"><div class="section-title"><h2>历史趋势</h2><span id="chartLabel" class="meta">请选择设备</span></div><canvas id="chart" width="1100" height="280"></canvas></section>
-  <section id="settings" class="card section" hidden><div class="section-title"><h2>阈值设置</h2><button id="saveThreshold">保存阈值</button></div><div class="form-grid">
-    <label>指标<select id="thresholdMetric"><option value="co2_ppm">CO₂浓度</option><option value="temp">温度</option><option value="humi">湿度</option><option value="aq_index">空气指数</option></select></label>
-    <label>预警上限<input id="warnHi" type="number" step="0.1"></label><label>告警上限<input id="alertHi" type="number" step="0.1"></label>
-  </div><p class="notice">阈值用于后端告警落库；实际值应结合宿舍基线校准。低于下限的告警可通过API配置。</p></section>
-  <section id="alarms" class="card section"><div class="section-title"><h2>最近告警</h2><button id="refreshAlarms" class="secondary">刷新</button></div><div id="alarmList" class="empty">暂无告警</div></section>
-  <section class="card section"><div class="section-title"><h2>设备状态</h2><span class="meta">超过90秒未上报将显示离线</span></div><div class="table-wrap"><table><thead><tr><th>设备</th><th>房间</th><th>在线</th><th>最后上报</th></tr></thead><tbody id="devices"></tbody></table></div></section>
-</main></div>
-<div id="toast" class="toast"></div>
-<script>
-  const api=`${location.protocol}//${location.hostname}:8000`, $=id=>document.getElementById(id);
-  const esc=v=>String(v??'--').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  async function get(path){const r=await fetch(api+path);if(!r.ok)throw Error(await r.text());return r.json()}
-  async function send(path,options){const r=await fetch(api+path,options);if(!r.ok)throw Error(await r.text());return r.json()}
-  function drawChart(points){const c=$('chart'),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);ctx.strokeStyle='#d9e2ec';ctx.lineWidth=1;for(let i=1;i<6;i++){const y=i*h/6;ctx.beginPath();ctx.moveTo(48,y);ctx.lineTo(w-15,y);ctx.stroke()}const p=points.filter(x=>x.value!==null);if(!p.length){ctx.fillStyle='#65758b';ctx.font='14px system-ui';ctx.fillText('暂无趋势数据',48,36);return}const v=p.map(x=>Number(x.value)),min=Math.min(...v),max=Math.max(...v),span=max===min?1:max-min;ctx.strokeStyle='#1d8a78';ctx.lineWidth=3;ctx.beginPath();p.forEach((x,i)=>{const px=48+i*(w-70)/Math.max(p.length-1,1),py=h-25-(x.value-min)/span*(h-55);i?ctx.lineTo(px,py):ctx.moveTo(px,py)});ctx.stroke();ctx.fillStyle='#65758b';ctx.font='12px system-ui';ctx.fillText(max.toFixed(2),6,18);ctx.fillText(min.toFixed(2),6,h-12)}
-  function airState(value){const n=Number(value);if(!Number.isFinite(n))return ['待采集',''];if(n>2.5)return ['较高','offline'];if(n>1.5)return ['关注','warn'];return ['正常','']}
-  function co2State(value){const n=Number(value);if(!Number.isFinite(n))return ['待采集',''];if(n>1800)return ['严重偏高','offline'];if(n>1400)return ['较高','offline'];if(n>1000)return ['建议通风','warn'];if(n>800)return ['关注','warn'];return ['正常','']}
-  function renderCards(rows){$('cards').innerHTML=rows.length?rows.map(x=>{const state=co2State(x.co2_ppm);return `<article class="card"><div class="section-title"><h3>${esc(x.device_id)} · ${esc(x.room)}</h3><span class="status ${state[1]}">${state[0]}</span></div><div class="metric">${x.co2_ppm==null?'--':esc(Math.round(x.co2_ppm))}</div><div class="meta">CO₂ ppm · ${esc(x.sensor_status||x.flag)}</div><p class="meta">温度：${esc(x.temp)} °C<br>湿度：${esc(x.humi)} %RH<br>Rs：${esc(x.rs_kohm)} kΩ<br>空气指数：${esc(x.aq_index)}<br>上报：${x.ts?new Date(x.ts*1000).toLocaleString():'--'}</p></article>`}).join(''):'<p class="empty">等待设备上报数据</p>'}
-  function renderReadings(rows){const wrap=$('readingTable'),scrollTop=wrap.scrollTop;$('readingRows').innerHTML=rows.length?rows.map(x=>`<tr><td>${x.ts?new Date(x.ts*1000).toLocaleString():'--'}</td><td>${esc(x.device_id)}</td><td>${esc(x.temp)}</td><td>${esc(x.humi)}</td><td>${esc(x.rs_kohm)}</td><td>${esc(x.aq_index)}</td><td>${esc(x.aq_raw)}</td><td>${esc(x.rssi)}</td><td>${esc(x.sensor_status||x.flag)}</td></tr>`).join(''):'<tr><td colspan="9" class="empty">等待设备上报数据</td></tr>';$('readingCount').textContent=`最近${rows.length}条 · 每5秒更新`;wrap.scrollTop=scrollTop}
-  function renderDevices(rows){$('devices').innerHTML=rows.length?rows.map(x=>`<tr><td>${esc(x.device_id)}</td><td>${esc(x.room)}</td><td><span class="status ${x.online?'':'offline'}">${x.online?'在线':'离线'}</span></td><td>${x.last_seen?new Date(x.last_seen*1000).toLocaleString():'--'}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">暂无设备</td></tr>'}
-  function renderAlarms(rows){$('alarmList').innerHTML=rows.length?`<div class="table-wrap"><table><thead><tr><th>时间</th><th>设备</th><th>指标</th><th>级别</th><th>数值</th><th>状态</th></tr></thead><tbody>${rows.map(a=>`<tr><td>${new Date(a.ts*1000).toLocaleString()}</td><td>${esc(a.device_id)}</td><td>${esc(a.metric)}</td><td class="${a.level==='L3'?'alarm-high':'alarm-mid'}">${esc(a.level)}</td><td>${esc(a.value)}</td><td>${a.acked?'已确认':`<button class="danger" onclick="ack(${a.id})">确认</button>`}</td></tr>`).join('')}</tbody></table></div>`:'<span class="empty">暂无告警</span>'}
-  let toastTimer;
-  function toast(message,error=false){const el=$('toast');el.textContent=message;el.className=`toast show${error?' error':''}`;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.className='toast',2600)}
-  function updateOverview(devices,alarms){const online=devices.filter(x=>x.online).length,unacked=alarms.filter(x=>!x.acked).length;$('deviceCount').textContent=devices.length;$('onlineCount').textContent=`${online}/${devices.length}`;$('onlineCount').className=`overview-value ${online===devices.length?'good':online?'warn':'bad'}`;$('alarmCount').textContent=unacked;$('alarmCount').className=`overview-value ${unacked?'bad':'good'}`;$('lastRefresh').textContent=new Date().toLocaleTimeString()}
-  async function refreshReadings(){const id=$('device').value,q=`/api/readings/page?limit=100${id?'&device_id='+encodeURIComponent(id):''}`;renderReadings(await get(q))}
-  async function refresh(){try{const health=await get('/api/health');$('health').textContent=health.mqtt?'API正常 · MQTT已连接':'API正常 · 本地模式';const [latest,devices,alarms]=await Promise.all([get('/api/latest'),get('/api/devices'),get('/api/alarms?limit=30')]);renderCards(latest);renderDevices(devices);updateOverview(devices,alarms);const old=$('device').value,all=[...new Set(devices.map(x=>x.device_id))];$('device').innerHTML='<option value="">请选择设备</option>'+all.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');$('device').value=all.includes(old)?old:(all[0]||'');renderAlarms(alarms);await Promise.all([refreshChart(),refreshReadings()])}catch(e){$('health').textContent='连接失败';toast('无法连接后端，请检查服务状态',true);console.error(e)}}
-  async function refreshChart(){const id=$('device').value;if(!id){drawChart([]);$('chartLabel').textContent='请选择设备';return}const q=`/api/history?device_id=${encodeURIComponent(id)}&metric=${$('metric').value}&bucket=${$('bucket').value}`;const rows=await get(q);drawChart(rows);$('chartLabel').textContent=`${id} · ${$('metric').selectedOptions[0].textContent}`}
-  async function loadThreshold(){const id=$('device').value;if(!id)return;const rows=await get(`/api/thresholds?device_id=${encodeURIComponent(id)}`),row=rows.find(x=>x.metric===$('thresholdMetric').value);$('warnHi').value=row?.warn_hi??'';$('alertHi').value=row?.alert_hi??''}
-  async function saveThreshold(){const id=$('device').value;if(!id){toast('请先选择设备',true);return}const warn=$('warnHi').value===''?null:Number($('warnHi').value),alertValue=$('alertHi').value===''?null:Number($('alertHi').value);if(warn!==null&&alertValue!==null&&warn>=alertValue){toast('预警上限必须低于告警上限',true);return}await send('/api/threshold',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({device_id:id,metric:$('thresholdMetric').value,warn_hi:warn,alert_hi:alertValue})});toast('阈值已保存');}
-  async function ack(id){await send(`/api/alarms/${id}/ack`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acked_by:'web-user'})});toast('告警已确认');await refresh()}
-  $('refresh').onclick=refresh;$('refreshAlarms').onclick=refresh;$('exportCsv').onclick=()=>{const id=$('device').value;window.location.href=`${api}/api/export.csv${id?'?device_id='+encodeURIComponent(id):''}`};$('device').onchange=()=>{refreshChart();refreshReadings();loadThreshold()};$('metric').onchange=refreshChart;$('bucket').onchange=refreshChart;$('toggleSettings').onclick=()=>{$('settings').hidden=!$('settings').hidden;loadThreshold()};$('thresholdMetric').onchange=loadThreshold;$('saveThreshold').onclick=saveThreshold;refresh();setInterval(refresh,5000);
-</script>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">⌁</div>
+      <div>
+        <h1>宿舍空气监测</h1>
+        <p>环境状态 · 通风提醒</p>
+      </div>
+    </div>
+    <div class="top-meta">
+      <span class="top-time" id="clock">--</span>
+      <span class="api-pill" id="apiStatus" role="status" aria-live="polite">
+        <span class="dot" id="apiDot" aria-hidden="true"></span><span id="apiText">正在连接后端</span>
+      </span>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar" aria-label="主导航">
+      <p class="side-label">工作台</p>
+      <nav class="nav">
+        <a href="#overview" aria-current="page"><span class="nav-icon" aria-hidden="true">◫</span>空气总览</a>
+        <a href="#history"><span class="nav-icon" aria-hidden="true">⌁</span>历史趋势</a>
+        <a href="#alerts"><span class="nav-icon" aria-hidden="true">◉</span>提醒记录</a>
+        <a href="#devices"><span class="nav-icon" aria-hidden="true">▤</span>设备状态</a>
+        <a href="#settings"><span class="nav-icon" aria-hidden="true">⚙</span>阈值设置</a>
+      </nav>
+      <div class="sidebar-note">
+        <strong>数据说明</strong>
+        MQ-135空气指数用于观察变化趋势，不等同于CO₂浓度或健康诊断。
+      </div>
+    </aside>
+
+    <main>
+      <div class="page-heading" id="overview">
+        <div>
+          <p class="eyebrow">Dorm air / live monitor</p>
+          <h2>空气状态</h2>
+          <p>查看宿舍环境变化，在确有需要时温和通风。数据由设备采集，状态会标明最近上报时间。</p>
+        </div>
+        <div class="toolbar" aria-label="页面操作">
+          <label for="deviceSelect" class="visually-hidden">选择设备</label>
+          <select id="deviceSelect" aria-label="选择设备"><option value="">等待设备</option></select>
+          <button id="refreshButton" class="secondary" type="button">刷新数据</button>
+          <button id="notificationButton" class="secondary" type="button">开启浏览器提醒</button>
+          <button id="exportButton" type="button">导出 CSV</button>
+        </div>
+      </div>
+
+      <div id="dataNotice" class="notice" role="status" aria-live="polite"></div>
+      <div id="errorNotice" class="notice error" role="alert"></div>
+
+      <section class="hero" aria-labelledby="roomTitle">
+        <div>
+          <div class="hero-label">当前监测房间</div>
+          <h3 id="roomTitle">等待设备数据</h3>
+          <p id="interpretation" class="hero-copy">连接设备后，这里会显示空气状态和通风建议。</p>
+        </div>
+        <div class="hero-side">
+          <span id="airState" class="state-chip"><span class="dot" aria-hidden="true"></span><span>等待采样</span></span>
+          <div>
+            <div class="meta">最近一次采样</div>
+            <div id="lastSample" class="meta">暂无数据</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="metrics" aria-label="当前环境指标">
+        <article class="surface metric-card accent">
+          <div class="metric-top"><span>二氧化碳</span><span class="metric-symbol" aria-hidden="true">CO₂</span></div>
+          <div id="co2Value" class="metric-value">--<span class="metric-unit">ppm</span></div>
+          <div id="co2Hint" class="metric-foot">未读取</div>
+        </article>
+        <article class="surface metric-card">
+          <div class="metric-top"><span>室内温度</span><span class="metric-symbol" aria-hidden="true">°</span></div>
+          <div id="tempValue" class="metric-value">--<span class="metric-unit">°C</span></div>
+          <div class="metric-foot">当前设备读数</div>
+        </article>
+        <article class="surface metric-card">
+          <div class="metric-top"><span>相对湿度</span><span class="metric-symbol" aria-hidden="true">RH</span></div>
+          <div id="humiValue" class="metric-value">--<span class="metric-unit">%RH</span></div>
+          <div class="metric-foot">当前设备读数</div>
+        </article>
+        <article class="surface metric-card warning">
+          <div class="metric-top"><span>空气指数</span><span class="metric-symbol" aria-hidden="true">AQ</span></div>
+          <div id="aqValue" class="metric-value">--<span class="metric-unit">相对值</span></div>
+          <div id="aqHint" class="metric-foot">MQ-135趋势指标，不是CO₂ ppm</div>
+        </article>
+      </section>
+
+      <section class="section grid-two" id="history" aria-label="趋势与采样摘要">
+        <article class="surface panel">
+          <div class="section-head">
+            <div><h3>环境趋势</h3><p id="chartSubtitle">选择设备后查看近期变化</p></div>
+            <div class="chart-controls">
+              <label for="metricSelect" class="visually-hidden">趋势指标</label>
+              <select id="metricSelect" aria-label="趋势指标">
+                <option value="aq_index">空气指数</option><option value="co2_ppm">CO₂浓度</option>
+                <option value="temp">温度</option><option value="humi">湿度</option>
+              </select>
+              <label for="rangeSelect" class="visually-hidden">趋势时间范围</label>
+              <select id="rangeSelect" aria-label="趋势时间范围">
+                <option value="21600">近 6 小时</option><option value="86400" selected>近 24 小时</option>
+                <option value="604800">近 7 天</option>
+              </select>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="trendChart" role="img" aria-label="环境指标趋势图"></canvas>
+            <div id="chartEmpty" class="chart-empty">等待历史数据</div>
+          </div>
+          <p id="chartSummary" class="chart-summary" aria-live="polite"></p>
+        </article>
+        <article class="surface panel">
+          <div class="section-head"><div><h3>当前读数</h3><p>以最新一条有效采样为准</p></div></div>
+          <div id="readingSummary" class="summary-list">
+            <div class="empty">暂时没有读数</div>
+          </div>
+        </article>
+      </section>
+
+      <section class="section" aria-labelledby="readingsTitle">
+        <div class="section-head">
+          <div><h3 id="readingsTitle">最近采样</h3><p>保留滚动位置，每 10 秒自动刷新</p></div>
+          <span id="readingCount" class="pill">0 条</span>
+        </div>
+        <div class="surface scroll-table">
+          <table>
+            <thead><tr><th>采样时间</th><th>设备 / 房间</th><th>温度</th><th>湿度</th><th>Rs</th><th>空气指数</th><th>CO₂</th><th>设备状态</th></tr></thead>
+            <tbody id="readingRows"><tr><td colspan="8" class="empty">等待设备上报</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section" id="alerts" aria-labelledby="alertsTitle">
+        <div class="section-head">
+          <div><h3 id="alertsTitle">提醒记录</h3><p>只对新出现的有效告警弹出浏览器通知</p></div>
+          <span id="alarmCount" class="pill">0 条待确认</span>
+        </div>
+        <div id="alarmList" class="alarm-list"><div class="surface empty">目前没有告警记录</div></div>
+      </section>
+
+      <section class="section" id="devices" aria-labelledby="devicesTitle">
+        <div class="section-head"><div><h3 id="devicesTitle">设备状态</h3><p>超过 90 秒未上报时设备会显示离线</p></div></div>
+        <div class="surface table-wrap">
+          <table>
+            <thead><tr><th>设备名称</th><th>房间</th><th>连接状态</th><th>最后上报</th></tr></thead>
+            <tbody id="deviceRows"><tr><td colspan="4" class="empty">等待设备连接</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section" id="settings" aria-labelledby="settingsTitle">
+        <div class="section-head"><div><h3 id="settingsTitle">阈值设置</h3><p>按设备保存；需要结合现场基线校准</p></div></div>
+        <form id="thresholdForm" class="surface panel">
+          <div class="settings-grid">
+            <div class="field"><label for="thresholdMetric">监测指标</label>
+              <select id="thresholdMetric"><option value="aq_index">空气指数</option><option value="co2_ppm">CO₂</option><option value="temp">温度</option><option value="humi">湿度</option></select>
+            </div>
+            <div class="field"><label for="warnInput">关注上限</label><input id="warnInput" type="number" step="any" inputmode="decimal" placeholder="未设置"></div>
+            <div class="field"><label for="alertInput">提醒上限</label><input id="alertInput" type="number" step="any" inputmode="decimal" placeholder="未设置"></div>
+            <div class="field"><label for="deviceReadonly">应用到设备</label><input id="deviceReadonly" type="text" readonly value="请选择设备"></div>
+            <button type="submit">保存阈值</button>
+          </div>
+          <p class="helper">阈值仅影响后端告警判定。MQ-135 空气指数是相对趋势值，不应解释为 CO₂ 浓度；没有 NDIR 传感器时，CO₂读数会显示“未安装”。</p>
+        </form>
+      </section>
+
+      <footer>
+        本页面每 10 秒向本系统 API 读取数据。浏览器提醒只在当前浏览器支持、已授权且页面仍在运行时有效，不等同于微信推送。
+        空气指数用于辅助观察，不构成健康诊断。
+      </footer>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script>
+    const API_BASE = `${location.protocol}//${location.host}`;
+    const STALE_AFTER_SECONDS = 90;
+    const POLL_INTERVAL_MS = 10000;
+    const $ = id => document.getElementById(id);
+    const state = {
+      devices: [], latest: [], alarms: [], readings: [], selectedId: "",
+      firstAlarmLoad: true, knownAlarmIds: new Set(), refreshing: false,
+      thresholds: [], chartPoints: [], toastTimer: null
+    };
+    const escapeHtml = value => String(value ?? "—").replace(/[&<>"']/g, char => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+    const number = (value, digits = 1) => {
+      const parsed = Number(value);
+      return value === null || value === undefined || value === "" || !Number.isFinite(parsed)
+        ? "—" : parsed.toFixed(digits);
+    };
+    const timeLabel = seconds => {
+      const value = Number(seconds);
+      return Number.isFinite(value) && value > 0
+        ? new Date(value * 1000).toLocaleString("zh-CN", { hour12: false }) : "暂无数据";
+    };
+    const ageLabel = seconds => {
+      const age = Math.max(0, Math.floor(Date.now() / 1000 - Number(seconds)));
+      if (!Number.isFinite(age)) return "暂无采样";
+      if (age < 60) return `${age} 秒前`;
+      if (age < 3600) return `${Math.floor(age / 60)} 分钟前`;
+      if (age < 86400) return `${Math.floor(age / 3600)} 小时前`;
+      return `${Math.floor(age / 86400)} 天前`;
+    };
+    async function api(path, options = {}) {
+      const response = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers }
+      });
+      if (!response.ok) {
+        const detail = await response.text();
+        throw new Error(detail || `请求失败（${response.status}）`);
+      }
+      return response.json();
+    }
+    function selectedReading() {
+      return state.latest.find(row => row.device_id === state.selectedId) || null;
+    }
+    function selectedDevice() {
+      return state.devices.find(row => row.device_id === state.selectedId) || null;
+    }
+    function setNotice(element, message, show = true) {
+      element.textContent = message;
+      element.classList.toggle("show", show);
+    }
+    function showToast(message, error = false) {
+      const toast = $("toast");
+      toast.textContent = message;
+      toast.classList.toggle("error", error);
+      toast.classList.add("show");
+      clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => toast.classList.remove("show"), 3200);
+    }
+    function badge(text, variant = "") {
+      return `<span class="pill ${variant}">${escapeHtml(text)}</span>`;
+    }
+    function airAssessment(reading, device) {
+      if (!reading) return { text: "等待采样", variant: "", copy: "设备上线并上报后，这里会给出当前读数。" };
+      const age = Math.floor(Date.now() / 1000 - Number(reading.ts));
+      if (!Number.isFinite(age) || age > STALE_AFTER_SECONDS || (device && !device.online)) {
+        return { text: "数据已过期", variant: "warn", copy: `设备最近一次上报于 ${ageLabel(reading.ts)}，当前数值不能代表实时状态。` };
+      }
+      const co2 = reading.co2_valid && reading.co2_ppm !== null ? Number(reading.co2_ppm) : null;
+      if (co2 !== null && Number.isFinite(co2) && co2 >= 1800) {
+        return { text: "CO₂偏高", variant: "bad", copy: "建议平静地开窗通风一段时间，再观察数值变化。" };
+      }
+      if (co2 !== null && Number.isFinite(co2) && co2 >= 1000) {
+        return { text: "可考虑通风", variant: "warn", copy: "CO₂持续偏高时，可适当开窗通风并观察回落。" };
+      }
+      const aq = Number(reading.aq_index);
+      if (Number.isFinite(aq) && aq >= 2.5) {
+        return { text: "空气指数较高", variant: "warn", copy: "MQ-135相对指数偏高，请结合异味、活动情况和后续趋势判断。" };
+      }
+      return { text: "状态平稳", variant: "", copy: "当前有效读数没有触发提醒阈值，保持正常通风习惯即可。" };
+    }
+    function renderDevicePicker() {
+      const select = $("deviceSelect");
+      const previous = state.selectedId;
+      select.innerHTML = state.devices.length
+        ? state.devices.map(device => `<option value="${escapeHtml(device.device_id)}">${escapeHtml(device.name || device.device_id)} · ${escapeHtml(device.room)}</option>`).join("")
+        : '<option value="">暂无设备</option>';
+      const newestReading = [...state.latest].sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0))[0];
+      state.selectedId = state.devices.some(device => device.device_id === previous)
+        ? previous : (newestReading?.device_id || state.devices[0]?.device_id || "");
+      select.value = state.selectedId;
+      $("deviceReadonly").value = state.selectedId || "请选择设备";
+    }
+    function renderHero(reading, device) {
+      const chip = $("airState");
+      const assessment = airAssessment(reading, device);
+      const label = reading ? `${reading.device_id} · ${reading.room || device?.room || "未分配房间"}` : "等待设备数据";
+      $("roomTitle").textContent = label;
+      $("interpretation").textContent = assessment.copy;
+      chip.className = `state-chip ${assessment.variant}`;
+      chip.innerHTML = `<span class="dot" aria-hidden="true"></span><span>${escapeHtml(assessment.text)}</span>`;
+      $("lastSample").textContent = reading ? `${timeLabel(reading.ts)}（${ageLabel(reading.ts)}）` : "暂无数据";
+      const notice = $("dataNotice");
+      if (reading && assessment.text === "数据已过期") {
+        setNotice(notice, `设备 ${reading.device_id} 的采样已超过 90 秒（${ageLabel(reading.ts)}）；MQTT连接正常不代表设备仍在上报。`);
+      } else {
+        setNotice(notice, "", false);
+      }
+    }
+    function renderMetrics(reading) {
+      $("co2Value").innerHTML = reading?.co2_valid && reading.co2_ppm !== null
+        ? `${escapeHtml(number(reading.co2_ppm, 0))}<span class="metric-unit">ppm</span>`
+        : `未安装<span class="metric-unit">CO₂传感器</span>`;
+      $("co2Hint").textContent = reading?.co2_valid && reading.co2_ppm !== null
+        ? "NDIR读数 · 按趋势观察" : "当前设备没有有效CO₂读数";
+      $("tempValue").innerHTML = `${escapeHtml(number(reading?.temp))}<span class="metric-unit">°C</span>`;
+      $("humiValue").innerHTML = `${escapeHtml(number(reading?.humi))}<span class="metric-unit">%RH</span>`;
+      $("aqValue").innerHTML = `${escapeHtml(number(reading?.aq_index, 2))}<span class="metric-unit">相对值</span>`;
+      $("aqHint").textContent = reading?.rs_kohm === null || reading?.rs_kohm === undefined
+        ? "MQ-135指数 · 非CO₂ ppm" : `MQ-135趋势指标 · Rs ${number(reading.rs_kohm, 2)} kΩ`;
+    }
+    function renderSummary(reading, device) {
+      if (!reading) {
+        $("readingSummary").innerHTML = '<div class="empty">选择有数据的设备后，这里会显示最新采样。</div>';
+        return;
+      }
+      const rows = [
+        ["设备连接", device?.online ? "在线" : "离线", device?.online ? "最近 90 秒内有上报" : "设备可能断网或停止上报"],
+        ["传感器状态", reading.sensor_status || reading.flag || "未知", "来自设备上报"],
+        ["MQ-135 Rs", reading.rs_kohm, "kΩ · 用于推算相对空气指数"],
+        ["Wi-Fi 信号", reading.rssi, "dBm · 信号强弱参考"]
+      ];
+      $("readingSummary").innerHTML = rows.map(([label, value, note]) =>
+        `<div class="summary-row"><div class="summary-name">${escapeHtml(label)}</div><div class="summary-value">${escapeHtml(value === null || value === undefined ? "—" : value)}<small>${escapeHtml(note)}</small></div></div>`
+      ).join("");
+    }
+    function renderReadings(rows) {
+      const body = $("readingRows");
+      const wrap = document.querySelector(".scroll-table");
+      const previousTop = wrap.scrollTop;
+      $("readingCount").textContent = `${rows.length} 条`;
+      body.innerHTML = rows.length ? rows.map(row => {
+        const bad = (row.sensor_status && row.sensor_status !== "OK") || (row.flag && row.flag !== "OK");
+        return `<tr>
+          <td>${escapeHtml(timeLabel(row.ts))}</td>
+          <td>${escapeHtml(row.device_name || row.device_id)} / ${escapeHtml(row.room)}</td>
+          <td>${escapeHtml(number(row.temp))} °C</td><td>${escapeHtml(number(row.humi))} %</td>
+          <td>${escapeHtml(number(row.rs_kohm, 2))} kΩ</td><td>${escapeHtml(number(row.aq_index, 2))}</td>
+          <td>${row.co2_valid && row.co2_ppm !== null ? `${escapeHtml(number(row.co2_ppm, 0))} ppm` : "—"}</td>
+          <td>${badge(bad ? row.sensor_status || row.flag : "正常", bad ? "warn" : "")}</td>
+        </tr>`;
+      }).join("") : '<tr><td colspan="8" class="empty">当前没有采样记录。检查设备供电、Wi-Fi和MQTT主题。</td></tr>';
+      wrap.scrollTop = previousTop;
+    }
+    function renderDevices(rows) {
+      $("deviceRows").innerHTML = rows.length ? rows.map(device => `
+        <tr><td>${escapeHtml(device.name || device.device_id)}</td><td>${escapeHtml(device.room)}</td>
+        <td><span class="device-status ${device.online ? "" : "offline"}">${device.online ? "在线" : "离线"}</span></td>
+        <td>${escapeHtml(timeLabel(device.last_seen))}</td></tr>`).join("")
+        : '<tr><td colspan="4" class="empty">还没有登记设备。</td></tr>';
+    }
+    function notifyNewAlarms(alarms) {
+      const incoming = alarms.filter(alarm => !state.knownAlarmIds.has(alarm.id));
+      if (state.firstAlarmLoad) {
+        state.firstAlarmLoad = false;
+        state.knownAlarmIds = new Set(alarms.map(alarm => alarm.id));
+        return;
+      }
+      for (const alarm of incoming) {
+        state.knownAlarmIds.add(alarm.id);
+        if (alarm.acked || alarm.recovered) continue;
+        const title = `环境提醒 · ${alarm.device_id}`;
+        const detail = `${alarm.metric} 达到 ${alarm.value}（${alarm.level}）`;
+        showToast(detail);
+        if (localStorage.getItem("air-browser-notifications") === "on" &&
+            "Notification" in window && Notification.permission === "granted") {
+          const notice = new Notification(title, { body: detail, tag: `air-alarm-${alarm.id}` });
+          notice.onclick = () => { window.focus(); location.hash = "#alerts"; notice.close(); };
+        }
+      }
+    }
+    function renderAlarms(rows) {
+      notifyNewAlarms(rows);
+      const pending = rows.filter(alarm => !alarm.acked && !alarm.recovered).length;
+      $("alarmCount").textContent = `${pending} 条待确认`;
+      $("alarmList").innerHTML = rows.length ? rows.map(alarm => {
+        const high = alarm.level === "L3";
+        const status = alarm.recovered ? "已恢复" : alarm.acked ? "已确认" : "待确认";
+        const metricName = { aq_index: "空气指数", co2_ppm: "CO₂", temp: "温度", humi: "湿度" }[alarm.metric] || alarm.metric;
+        return `<article class="alarm-item">
+          <span class="alarm-mark ${high ? "high" : ""}" aria-hidden="true"></span>
+          <div><div class="alarm-title">${escapeHtml(metricName)} · ${escapeHtml(alarm.device_id)} ${badge(alarm.level, high ? "bad" : "warn")}</div>
+          <div class="alarm-copy">${escapeHtml(alarm.room || "")} · ${escapeHtml(number(alarm.value, 2))} · ${escapeHtml(timeLabel(alarm.ts))} · ${status}</div></div>
+          <div class="alarm-actions">${!alarm.acked && !alarm.recovered ? `<button class="secondary" type="button" data-ack="${Number(alarm.id)}" aria-label="确认 ${escapeHtml(metricName)} 告警">确认</button>` : ""}</div>
+        </article>`;
+      }).join("") : '<div class="surface empty">暂无告警。提醒只在连续采样满足后端规则时生成。</div>';
+      $("alarmList").querySelectorAll("[data-ack]").forEach(button => {
+        button.addEventListener("click", () => acknowledgeAlarm(button.dataset.ack, button));
+      });
+    }
+    function drawChart(points) {
+      const canvas = $("trendChart");
+      const context = canvas.getContext("2d");
+      const rect = canvas.getBoundingClientRect();
+      const ratio = window.devicePixelRatio || 1;
+      const width = Math.max(280, rect.width);
+      const height = 250;
+      canvas.width = width * ratio;
+      canvas.height = height * ratio;
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      context.clearRect(0, 0, width, height);
+      const valid = points.filter(point => point.value !== null && Number.isFinite(Number(point.value)));
+      $("chartEmpty").style.display = valid.length ? "none" : "grid";
+      const metric = $("metricSelect").value;
+      const labels = { aq_index: "空气指数（相对值）", co2_ppm: "CO₂（ppm）", temp: "温度（°C）", humi: "湿度（%RH）" };
+      $("chartSubtitle").textContent = `${labels[metric]} · ${valid.length} 个采样点`;
+      canvas.setAttribute("aria-label", valid.length
+        ? `${labels[metric]}趋势图，共${valid.length}个采样点，最新值${number(valid.at(-1).value, 2)}`
+        : `${labels[metric]}暂无有效历史数据`);
+      $("chartSummary").textContent = valid.length
+        ? `最新 ${number(valid.at(-1).value, 2)} · 最低 ${number(Math.min(...valid.map(point => Number(point.value))), 2)} · 最高 ${number(Math.max(...valid.map(point => Number(point.value))), 2)}`
+        : "";
+      if (!valid.length) return;
+      const values = valid.map(point => Number(point.value));
+      let minimum = Math.min(...values), maximum = Math.max(...values);
+      if (minimum === maximum) { minimum -= 1; maximum += 1; }
+      const pad = { left: 44, right: 16, top: 18, bottom: 30 };
+      const plotWidth = width - pad.left - pad.right, plotHeight = height - pad.top - pad.bottom;
+      context.font = "11px Segoe UI, sans-serif";
+      context.textAlign = "right";
+      for (let index = 0; index < 4; index++) {
+        const y = pad.top + (plotHeight * index / 3);
+        const labelValue = maximum - (maximum - minimum) * index / 3;
+        context.strokeStyle = "#e7ede8";
+        context.beginPath(); context.moveTo(pad.left, y); context.lineTo(width - pad.right, y); context.stroke();
+        context.fillStyle = "#74837c"; context.fillText(number(labelValue, 1), pad.left - 8, y + 4);
+      }
+      context.strokeStyle = "#176b58"; context.lineWidth = 2.5; context.lineJoin = "round"; context.lineCap = "round";
+      context.beginPath();
+      valid.forEach((point, index) => {
+        const x = pad.left + index * plotWidth / Math.max(valid.length - 1, 1);
+        const y = pad.top + (maximum - Number(point.value)) / (maximum - minimum) * plotHeight;
+        if (index === 0) context.moveTo(x, y); else context.lineTo(x, y);
+      });
+      context.stroke();
+      const firstDate = new Date(valid[0].ts * 1000);
+      const lastDate = new Date(valid.at(-1).ts * 1000);
+      context.fillStyle = "#74837c"; context.textAlign = "left";
+      context.fillText(firstDate.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }), pad.left, height - 7);
+      context.textAlign = "right";
+      context.fillText(lastDate.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }), width - pad.right, height - 7);
+    }
+    async function refreshHistory() {
+      if (!state.selectedId) { drawChart([]); return; }
+      const metric = $("metricSelect").value;
+      const end = Math.floor(Date.now() / 1000);
+      const start = end - Number($("rangeSelect").value);
+      const query = new URLSearchParams({ device_id: state.selectedId, metric, bucket: "1m", from: String(start), to: String(end) });
+      const points = await api(`/api/history?${query}`);
+      state.chartPoints = points;
+      drawChart(points);
+    }
+    async function refreshThresholds() {
+      if (!state.selectedId) return;
+      const rows = await api(`/api/thresholds?device_id=${encodeURIComponent(state.selectedId)}`);
+      state.thresholds = rows;
+      const row = rows.find(value => value.metric === $("thresholdMetric").value);
+      $("warnInput").value = row?.warn_hi ?? "";
+      $("alertInput").value = row?.alert_hi ?? "";
+    }
+    async function refresh() {
+      if (state.refreshing) return;
+      state.refreshing = true;
+      $("refreshButton").disabled = true;
+      try {
+        const [health, latest, devices, alarms] = await Promise.all([
+          api("/api/health"), api("/api/latest"), api("/api/devices"), api("/api/alarms?limit=30")
+        ]);
+        $("apiText").textContent = health.mqtt ? "后端正常 · MQTT已连接" : "后端正常 · MQTT未连接";
+        $("apiDot").className = `dot ${health.status === "ok" ? (health.mqtt ? "good" : "") : "bad"}`;
+        state.latest = latest;
+        state.devices = devices;
+        state.alarms = alarms;
+        renderDevicePicker();
+        const reading = selectedReading();
+        const device = selectedDevice();
+        renderHero(reading, device);
+        renderMetrics(reading);
+        renderSummary(reading, device);
+        renderDevices(devices);
+        renderAlarms(alarms);
+        const query = new URLSearchParams({ limit: "100" });
+        if (state.selectedId) query.set("device_id", state.selectedId);
+        state.readings = await api(`/api/readings/page?${query}`);
+        renderReadings(state.readings);
+        $("errorNotice").classList.remove("show");
+        $("clock").textContent = new Date().toLocaleString("zh-CN", { hour12: false });
+        $("deviceReadonly").value = state.selectedId || "请选择设备";
+        await Promise.all([refreshHistory(), refreshThresholds()]);
+      } catch (error) {
+        $("apiText").textContent = "无法连接后端";
+        $("apiDot").className = "dot bad";
+        setNotice($("errorNotice"), `数据加载失败：${error.message}。请确认后端服务可访问后重试。`);
+        console.error("Dashboard refresh failed:", error);
+      } finally {
+        state.refreshing = false;
+        $("refreshButton").disabled = false;
+      }
+    }
+    async function acknowledgeAlarm(id, button) {
+      button.disabled = true;
+      try {
+        await api(`/api/alarms/${encodeURIComponent(id)}/ack`, {
+          method: "POST", body: JSON.stringify({ acked_by: "web-user" })
+        });
+        showToast("提醒已确认");
+        await refresh();
+      } catch (error) {
+        button.disabled = false;
+        showToast(`确认失败：${error.message}`, true);
+      }
+    }
+    async function saveThreshold(event) {
+      event.preventDefault();
+      if (!state.selectedId) { showToast("请先选择设备", true); return; }
+      const warnValue = $("warnInput").value === "" ? null : Number($("warnInput").value);
+      const alertValue = $("alertInput").value === "" ? null : Number($("alertInput").value);
+      if (warnValue !== null && alertValue !== null && warnValue >= alertValue) {
+        showToast("关注上限需要小于提醒上限", true);
+        $("warnInput").focus();
+        return;
+      }
+      const old = state.thresholds.find(row => row.metric === $("thresholdMetric").value) || {};
+      try {
+        await api("/api/threshold", {
+          method: "PUT",
+          body: JSON.stringify({
+            device_id: state.selectedId, metric: $("thresholdMetric").value,
+            warn_lo: old.warn_lo ?? null, warn_hi: warnValue,
+            alert_lo: old.alert_lo ?? null, alert_hi: alertValue
+          })
+        });
+        showToast("阈值已保存");
+        await refreshThresholds();
+      } catch (error) {
+        showToast(`保存失败：${error.message}`, true);
+      }
+    }
+    async function toggleNotifications() {
+      if (!("Notification" in window)) {
+        showToast("当前浏览器不支持系统通知；页面内提醒仍可使用。", true);
+        return;
+      }
+      if (localStorage.getItem("air-browser-notifications") === "on") {
+        localStorage.setItem("air-browser-notifications", "off");
+        updateNotificationButton();
+        showToast("浏览器提醒已关闭；告警仍会显示在页面中。");
+        return;
+      }
+      if (!window.isSecureContext) {
+        showToast("浏览器系统通知需要 HTTPS；localhost 本地访问除外。", true);
+        return;
+      }
+      if (Notification.permission === "denied") {
+        showToast("通知权限已被浏览器拒绝，请在网站设置中手动允许。", true);
+        return;
+      }
+      const permission = Notification.permission === "granted"
+        ? "granted" : await Notification.requestPermission();
+      if (permission === "granted") {
+        localStorage.setItem("air-browser-notifications", "on");
+        $("notificationButton").textContent = "已开启浏览器提醒";
+        showToast("浏览器提醒已开启；仅新告警会通知。");
+      } else {
+        localStorage.setItem("air-browser-notifications", "off");
+        $("notificationButton").textContent = "开启浏览器提醒";
+        showToast("未获得通知权限，页面内告警仍会显示。", true);
+      }
+    }
+    function updateNotificationButton() {
+      const enabled = localStorage.getItem("air-browser-notifications") === "on" &&
+        "Notification" in window && Notification.permission === "granted";
+      $("notificationButton").textContent = enabled ? "已开启浏览器提醒" : "开启浏览器提醒";
+    }
+
+    $("refreshButton").addEventListener("click", refresh);
+    $("deviceSelect").addEventListener("change", async event => {
+      state.selectedId = event.target.value;
+      $("deviceReadonly").value = state.selectedId || "请选择设备";
+      try {
+        const query = new URLSearchParams({ limit: "100", device_id: state.selectedId });
+        state.readings = await api(`/api/readings/page?${query}`);
+        renderReadings(state.readings);
+        renderHero(selectedReading(), selectedDevice());
+        renderMetrics(selectedReading());
+        renderSummary(selectedReading(), selectedDevice());
+        await Promise.all([refreshHistory(), refreshThresholds()]);
+      } catch (error) { showToast(`设备数据读取失败：${error.message}`, true); }
+    });
+    $("metricSelect").addEventListener("change", () => refreshHistory().catch(error => showToast(error.message, true)));
+    $("rangeSelect").addEventListener("change", () => refreshHistory().catch(error => showToast(error.message, true)));
+    $("thresholdMetric").addEventListener("change", () => refreshThresholds().catch(error => showToast(error.message, true)));
+    $("thresholdForm").addEventListener("submit", saveThreshold);
+    $("notificationButton").addEventListener("click", toggleNotifications);
+    $("exportButton").addEventListener("click", () => {
+      const query = state.selectedId ? `?device_id=${encodeURIComponent(state.selectedId)}` : "";
+      window.location.href = `${API_BASE}/api/export.csv${query}`;
+    });
+    window.addEventListener("resize", () => drawChart(state.chartPoints));
+    updateNotificationButton();
+    refresh();
+    setInterval(refresh, POLL_INTERVAL_MS);
+  </script>
 </body>
 </html>
