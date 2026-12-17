@@ -45,6 +45,7 @@ class BackendTests(unittest.TestCase):
                 (backend.MQTT_STATUS_TOPIC, 1),
                 (backend.MQTT_LEGACY_TOPIC, 1),
                 (backend.MQTT_LEGACY_STATUS_TOPIC, 1),
+                (backend.MQTT_LEGACY_ERROR_TOPIC, 1),
             ]],
         )
 
@@ -907,6 +908,53 @@ class BackendTests(unittest.TestCase):
         backend.mqtt_message(None, None, message)
 
         self.assertEqual(backend.latest("lkc"), [])
+
+    def test_mqtt_legacy_error_trigger_and_recovery_are_recorded(self) -> None:
+        def send(payload: dict) -> None:
+            backend.mqtt_legacy_error_message(
+                None,
+                None,
+                SimpleNamespace(
+                    topic="dorm/dorm-314/err",
+                    payload=json.dumps(payload).encode("utf-8"),
+                ),
+            )
+
+        send({"dev": "w3-board", "room": "dorm-314", "ts": 1000, "err": "dht", "detail": "read_nan", "rssi": -60})
+        send({"dev": "w3-board", "room": "dorm-314", "ts": 1030, "err": "sensors", "detail": "dht:read_nan,mq135:adc_zero", "rssi": -61})
+        with closing(backend.connect_db()) as db:
+            alarms = db.execute(
+                "SELECT metric, level, recovered FROM alarm WHERE device_id='w3-board'"
+            ).fetchall()
+            readings = db.execute(
+                "SELECT sensor_status, flag FROM reading WHERE device_id='w3-board' ORDER BY ts"
+            ).fetchall()
+        self.assertEqual([(a["metric"], a["level"], a["recovered"]) for a in alarms], [("sensor", "L2", 0)])
+        self.assertEqual([(r["sensor_status"], r["flag"]) for r in readings], [("SENSOR_ERR", "SENSOR_ERR")] * 2)
+
+        send({"dev": "w3-board", "room": "dorm-314", "ts": 1060, "err": "sensors", "detail": "recovered", "rssi": -62})
+        with closing(backend.connect_db()) as db:
+            alarm = db.execute("SELECT recovered FROM alarm WHERE device_id='w3-board'").fetchone()
+            last = db.execute("SELECT sensor_status, flag FROM reading WHERE device_id='w3-board' ORDER BY ts DESC LIMIT 1").fetchone()
+        self.assertEqual(alarm["recovered"], 1)
+        self.assertEqual((last["sensor_status"], last["flag"]), ("OK", "RECOVERED"))
+
+    def test_mqtt_legacy_error_rejects_wrong_room_and_missing_fields(self) -> None:
+        backend.mqtt_legacy_error_message(
+            None,
+            None,
+            SimpleNamespace(
+                topic="dorm/dorm-314/err",
+                payload=json.dumps({"dev": "bad", "room": "other", "ts": 1000, "err": "dht"}).encode(),
+            ),
+        )
+        backend.mqtt_legacy_error_message(
+            None,
+            None,
+            SimpleNamespace(topic="dorm/dorm-314/err", payload=b"{}"),
+        )
+        with closing(backend.connect_db()) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM reading WHERE device_id='bad'").fetchone()[0], 0)
 
     def test_mqtt_status_callback_updates_device_state(self) -> None:
         backend.create_device(
