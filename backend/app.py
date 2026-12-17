@@ -12,6 +12,8 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
+from backend import insights
+
 try:
     import paho.mqtt.client as mqtt
 except ImportError:  # MQTT is optional for local API-only development.
@@ -1618,6 +1620,42 @@ def export_csv(
     )
 
 
+def require_device(db: sqlite3.Connection, device_id: str) -> None:
+    if not db.execute('SELECT 1 FROM device WHERE device_id=?', (device_id,)).fetchone():
+        raise HTTPException(404, 'device not found')
+
+
+@app.get('/api/trends')
+def sensor_trends(device_id: str) -> dict[str, Any]:
+    with closing(connect_db()) as db:
+        require_device(db, device_id)
+        return insights.trends(db, device_id, int(time.time()))
+
+
+@app.get('/api/quality')
+def sample_quality(device_id: str, hours: int = 24) -> dict[str, Any]:
+    if hours not in (24, 72):
+        raise HTTPException(422, 'hours must be 24 or 72')
+    with closing(connect_db()) as db:
+        require_device(db, device_id)
+        return insights.quality(db, device_id, hours, int(time.time()))
+
+
+@app.post('/api/ventilation-events/{event_id}/finish')
+def finish_ventilation(event_id: int) -> dict[str, Any]:
+    with _db_lock, closing(connect_db()) as db:
+        db.execute('BEGIN IMMEDIATE')
+        row = db.execute('SELECT * FROM ventilation_event WHERE id=?', (event_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, '未找到通风记录')
+        now = int(time.time())
+        if row['ended_at'] is not None or row['started_at'] > now:
+            raise HTTPException(409, '记录已结束或尚未开始')
+        db.execute('UPDATE ventilation_event SET ended_at=? WHERE id=?', (now, event_id))
+        db.commit()
+        return {**dict(row), 'ended_at': now}
+
+
 @app.get("/api/ventilation-events")
 def ventilation_events(
     device_id: str | None = None,
@@ -1630,7 +1668,7 @@ def ventilation_events(
             rows = db.execute(
                 """
                 SELECT * FROM ventilation_event
-                WHERE device_id=? ORDER BY started_at DESC LIMIT ?
+                WHERE device_id=? ORDER BY ended_at IS NULL DESC, started_at DESC, id DESC LIMIT ?
                 """,
                 (device_id, limit),
             ).fetchall()
@@ -1650,6 +1688,7 @@ def ventilation_analysis(event_id: int) -> dict[str, Any]:
         ).fetchone()
         if event is None:
             raise HTTPException(404, "ventilation event not found")
+        comparison = insights.ventilation(db, event, int(time.time()))
         end = event["ended_at"] or event["started_at"]
         before = db.execute(
             """
@@ -1674,6 +1713,7 @@ def ventilation_analysis(event_id: int) -> dict[str, Any]:
     return {
         "event_id": event_id,
         "device_id": event["device_id"],
+        **comparison,
         "before_co2": before_co2,
         "after_co2": after_co2,
         "drop_ppm": drop,
@@ -1689,11 +1729,15 @@ def create_ventilation_event(payload: VentilationEventIn) -> dict[str, Any]:
     if ended_at is not None and ended_at < started_at:
         raise HTTPException(400, "ended_at must be greater than or equal to started_at")
     with _db_lock, closing(connect_db()) as db:
-        device = db.execute(
-            "SELECT 1 FROM device WHERE device_id=?", (payload.device_id,)
-        ).fetchone()
-        if device is None:
-            raise HTTPException(404, "device not found")
+        db.execute('BEGIN IMMEDIATE')
+        require_device(db, payload.device_id)
+        if ended_at is None and started_at > int(time.time()):
+            raise HTTPException(400, '开始时间不能在未来')
+        if ended_at is None and db.execute(
+            'SELECT 1 FROM ventilation_event WHERE device_id=? AND ended_at IS NULL',
+            (payload.device_id,),
+        ).fetchone():
+            raise HTTPException(409, '这台设备已有进行中的通风记录')
         cursor = db.execute(
             """
             INSERT INTO ventilation_event(device_id, started_at, ended_at, note)

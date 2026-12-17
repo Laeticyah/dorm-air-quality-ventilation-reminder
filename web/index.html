@@ -299,6 +299,27 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
     }
+    .report-head,.spark { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px }
+    .report-head h3 { margin:0; font-size:17px }
+    .report-head select { max-width:100%; min-width:0 }
+    .report { min-width:0; font-variant-numeric:tabular-nums }
+    .report p { line-height:1.65; margin:12px 0 }
+    .report table { min-width:0; width:100%; font-size:13px }
+    .report td,.report th { padding:9px 4px; text-align:right }
+    .report :is(td,th):first-child { text-align:left }
+    .report .helper,.helper,.metric-foot { font-size:12px }
+    .spark { color:var(--green); font-size:12px; margin-top:10px; font-weight:600 }
+    .spark svg { width:48%; height:30px; overflow:visible }
+    .spark.rise { color:#97530e }
+    .metric-card.warning { border-top:0; border-bottom:2px solid #accbc1 }
+    .metric-symbol { color:#506861; font-size:13px }
+    .metric-value { margin-top:9px; font-variant-numeric:tabular-nums }
+    .hero #ventButton { background:#ecfff6; color:#154e40; margin-top:12px; border:0 }
+    #ventButton:disabled { opacity:.65 }
+    #ventButton:hover { background:#c4f4dd }
+    #ventStatus { color:inherit; font-size:13px; margin-left:10px }
+    .report strong { color:var(--green); font-size:18px }
+    @media(max-width:600px){.report table {font-size:12px}.spark svg {width:100%}.metric-top {flex-wrap:wrap}.report-head select {width:100%}.nav {overflow-x:auto}}
   </style>
 </head>
 <body>
@@ -323,6 +344,7 @@
       <p class="side-label">工作台</p>
       <nav class="nav">
         <a href="#overview" aria-current="page"><span class="nav-icon" aria-hidden="true">◫</span>空气总览</a>
+        <a href="#reports"><span class="nav-icon" aria-hidden="true">↔</span>通风与采样</a>
         <a href="#history"><span class="nav-icon" aria-hidden="true">⌁</span>历史趋势</a>
         <a href="#alerts"><span class="nav-icon" aria-hidden="true">◉</span>提醒记录</a>
         <a href="#devices"><span class="nav-icon" aria-hidden="true">▤</span>设备状态</a>
@@ -361,6 +383,7 @@
           <div class="hero-label">当前监测房间</div>
           <h3 id="roomTitle">等待设备数据</h3>
           <p id="interpretation" class="hero-copy">连接设备后，这里会显示空气状态和通风建议。</p>
+          <button id="ventButton" type="button" disabled>开始通风</button><span id="ventStatus" role="status">手动记录开窗时间</span>
         </div>
         <div class="hero-side">
           <span id="airState" class="state-chip"><span class="dot" aria-hidden="true"></span><span>等待采样</span></span>
@@ -383,19 +406,19 @@
           <div class="metric-foot">当前设备读数</div>
         </article>
         <article class="surface metric-card warning">
-          <div class="metric-top"><span>空气指数</span><span class="metric-symbol" aria-hidden="true">AQ</span></div>
+          <div class="metric-top"><span>空气指数</span><span class="metric-symbol" aria-hidden="true">MQ-135</span></div>
           <div id="aqValue" class="metric-value">--<span class="metric-unit">相对值</span></div>
           <div id="aqHint" class="metric-foot">MQ-135相对空气指数</div>
         </article>
         <article class="surface metric-card warning">
           <div class="metric-top"><span>硫化氢趋势</span><span class="metric-symbol">MQ-136</span></div>
           <div id="mq136Value" class="metric-value">--</div>
-          <div id="mq136Hint" class="metric-foot">相对指数 · 气味参考：尿味</div>
+          <div id="mq136Hint" class="metric-foot">相对指数</div>
         </article>
         <article class="surface metric-card warning">
           <div class="metric-top"><span>氨气趋势</span><span class="metric-symbol">MQ-137</span></div>
           <div id="mq137Value" class="metric-value">--</div>
-          <div id="mq137Hint" class="metric-foot">相对指数 · 气味参考：下水道味</div>
+          <div id="mq137Hint" class="metric-foot">相对指数</div>
         </article>
         <article class="surface metric-card warning">
           <div class="metric-top"><span>烟雾趋势</span><span class="metric-symbol">MQ-2</span></div>
@@ -403,7 +426,19 @@
           <div id="mq2Hint" class="metric-foot">相对指数 · 不替代消防报警器</div>
         </article>
       </section>
-      <p class="helper">气体传感器指数仅供趋势参考，不是 ppm 浓度或安全报警；气味关联为定性提示。固件上报 -1 时显示为无有效指数。</p>
+      <p class="helper">小图为近 30 分钟每分钟均值，各路独立缩放。百分比为最近 5 分钟均值相对前 5 分钟的变化。MQ 有交叉敏感性，不能据此识别气体、推算浓度或判定安全。</p>
+      <section class="section grid-two" id="reports" aria-label="通风与采样">
+        <article class="surface panel report">
+          <div class="report-head"><h3>通风前后对比</h3><select id="ventHistory" aria-label="最近十次通风记录" hidden></select></div>
+          <div id="comparison">暂无记录</div>
+          <p class="helper">手动开窗时点击开始，关窗时点击结束。对比开始前与结束后各 5 分钟均值，每段至少 36 个有效采样格。变化不一定由通风引起。</p>
+        </article>
+        <article class="surface panel report">
+          <div class="report-head"><h3>采样完整率</h3><select id="qualityHours" aria-label="统计时长"><option value="24">近 24 小时</option><option value="72">近 72 小时</option></select></div>
+          <div id="qualityReport">等待设备</div>
+          <p class="helper">按采样时间每 5 秒一格，包含补传与故障报文，重复不累加。首尾缺口计入统计。完整率不等于在线率。</p>
+        </article>
+      </section>
 
       <section class="section grid-two" id="history" aria-label="趋势与采样摘要">
         <article class="surface panel">
@@ -544,9 +579,9 @@
       humi: { notice_lo: 40, notice_hi: 60, warn_lo: 30, warn_hi: 75, alert_lo: null, alert_hi: null }
     };
     const gasSensors = [
-      { key: "mq136", label: "硫化氢", odor: "尿味" },
-      { key: "mq137", label: "氨气", odor: "下水道味" },
-      { key: "mq2", label: "烟雾", odor: "" }
+      { key: "mq136", label: "硫化氢" },
+      { key: "mq137", label: "氨气" },
+      { key: "mq2", label: "烟雾" }
     ];
     const gasIndexMetrics = new Set(gasSensors.map(sensor => `${sensor.key}_aq`));
     const $ = id => document.getElementById(id);
@@ -657,11 +692,11 @@
     function airAssessment(reading, device) {
       if (!reading) return { text: "等待采样", variant: "", level: "", metrics: [], copy: "设备上线并上报后，这里会给出当前读数。" };
       const age = Math.floor(Date.now() / 1000 - Number(reading.ts));
-      if (!Number.isFinite(age) || age > STALE_AFTER_SECONDS || (device && !device.online)) {
+      if (!Number.isFinite(age) || age < -30 || age > STALE_AFTER_SECONDS || (device && !device.online)) {
         return { text: "数据已过期", variant: "warn", level: "", metrics: [], copy: `设备最近一次上报于 ${ageLabel(reading.ts)}，当前数值不能代表实时状态。` };
       }
       const levels = activeLevelMap(reading);
-      if (levels.sensor) {
+      if (levels.sensor || (reading.sensor_status && reading.sensor_status !== 'OK') || ['SENSOR_ERR','SENSOR_ERROR','ERROR'].includes(reading.flag)) {
         return {
           text: "传感器异常", variant: "bad", level: "L2", metrics: ["传感器"],
           copy: "传感器连续读数失败，请检查接线和探头；此时不依据环境数值给出通风结论。"
@@ -671,17 +706,17 @@
       const metrics = Object.keys(levels)
         .filter(metric => !level || LEVEL_RANK[levels[metric]] === LEVEL_RANK[level])
         .map(metric => METRIC_LABEL[metric]);
-      const metricText = metrics.length ? `${metrics.join("、")}持续` : "指标";
-      if (level === "L3") {
-        return { text: "L3 严重", variant: "bad", level, metrics, copy: `${metricText}达到严重档，请立即开窗通风并检查环境与设备；必要时采取安全措施。` };
-      }
-      if (level === "L2") {
-        return { text: "L2 警告", variant: "warn", level, metrics, copy: `${metricText}达到警告档，建议立即通风并观察后续趋势。` };
-      }
-      if (level === "L1") {
-        return { text: "L1 关注", variant: "notice", level, metrics, copy: `${metricText}偏离舒适区，可按需短时通风，系统会继续观察。` };
-      }
-      return { text: "状态平稳", variant: "", level: "", metrics: [], copy: "当前有效读数没有触发提醒阈值，保持正常通风习惯即可。" };
+      const cold = reading.temp != null && reading.temp < 20;
+      const changes = Object.entries(state.trends || {}).filter(([key, m]) => validGasIndex(reading[key]) && m.change_pct != null).map(([, m]) => m.change_pct);
+      const rising = changes.filter(v => v >= 10).length;
+      let copy = rising ? '' : changes.length ? '可比较的通道未见明显上升，保持正常通风习惯。' : '有效趋势样本不足，暂不判断空气变化。';
+      if (levels.humi) copy = reading.humi > 60 ? '湿度偏高，室外更干燥时可短时通风，否则考虑除湿。' : '湿度超出设定范围，请检查室内湿度。';
+      if (levels.temp) copy = cold ? '室温偏低，请注意保暖。' : '室温超出设定范围，请检查室内温度并调节。';
+      if (rising === 1) copy += ' 单路指数上升，请观察后续变化。';
+      if (levels.aq_index || rising >= 2) copy = (levels.aq_index ? '空气指数持续超出阈值' : '多路指数上升') + (cold ? '，室温偏低，适合时短时通风并注意保暖。' : '，可通风并观察后续变化。');
+      if (changes.some(v => v >= 50) || levels.aq_index === 'L3') copy = '空气指数变化异常，请优先确认人身安全并排查来源，不要仅依赖通风或传感器读数。';
+      const text = {L3:'L3 严重', L2:'L2 警告', L1:'L1 关注'}[level] || (rising ? '指数上升' : changes.length ? '未触发提醒' : '趋势待确认');
+      return {text, variant: {L3:'bad', L2:'warn', L1:'notice'}[level] || (rising ? 'warn' : ''), level, metrics, copy};
     }
     function renderSeverity(reading, device, assessment) {
       const banner = $("severityBanner");
@@ -725,7 +760,88 @@
         setNotice(notice, "", false);
       }
     }
+    const fields = {aq_index:'MQ-135', mq136_aq:'MQ-136', mq137_aq:'MQ-137', mq2_aq:'MQ-2', temp:'温度 ℃', humi:'湿度 %'};
+    const signed = (value, unit) => value == null ? '—' : `${value > 0 ? '+' : ''}${number(value)}${unit}`;
+    function reportTable(headings, metrics, cells) {
+      const body = Object.entries(fields).map(([key,label]) => `<tr><td>${label}</td>${cells(metrics[key], key).map(v => `<td>${v}</td>`).join('')}</tr>`).join('');
+      return `<table><thead><tr><th>指标</th>${headings.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`;
+    }
+    function renderSparks(reading) {
+      for (const [key, id] of Object.entries({aq_index:'aq', mq136_aq:'mq136', mq137_aq:'mq137', mq2_aq:'mq2'})) {
+        const foot = $(`${id}Hint`);
+        const spark = foot.nextElementSibling || foot.parentNode.appendChild(document.createElement('div'));
+        const metric = state.trends?.[key];
+        const series = metric?.series || [];
+        const valid = series.filter(v => v != null);
+        const low = Math.min(...valid), span = Math.max(.02, Math.max(...valid) - low);
+        const path = series.map((v,i) => v == null ? '' : `${series[i-1] == null ? 'M':'L'}${i*4},${26-22*(v-low)/span}`).join(' ');
+        const pct = validGasIndex(reading?.[key]) ? metric?.change_pct : null;
+        spark.className = `spark${pct >= 10 ? ' rise':''}`;
+        const label = pct == null ? '样本不足' : `${pct >= 10 ? '上升' : pct <= -10 ? '下降' : '平稳'} ${signed(pct,'%')}`;
+        spark.innerHTML = `<span>${label}</span><svg aria-hidden="true" viewBox="0 0 116 30" preserveAspectRatio="none"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+      }
+    }
+    async function loadQuality() {
+      const id = state.selectedId, hours = $('qualityHours').value;
+      if (!id) return;
+      const token = state.qualityRequest = Symbol();
+      const target = $('qualityReport');
+      target.textContent = '正在统计…';
+      try {
+        const q = await api(`/api/quality?${new URLSearchParams({device_id:id,hours})}`);
+        if (token !== state.qualityRequest || state.selectedId !== id) return;
+        const pct = Math.floor(q.occupied*10000/q.expected)/100;
+        target.innerHTML = `<p><strong>${number(pct,2)}%</strong> · ${q.occupied} / ${q.expected} 格<br>最长连续缺采 ${q.max_gap_seconds} 秒 · 截至 ${timeLabel(q.as_of)}</p>` +
+          reportTable(['均值','最低','最高','有效格'], q.metrics, m=>[number(m.avg,2), number(m.min,2), number(m.max,2),m.valid]);
+        state.qualityAt = Date.now();
+      } catch { if (token === state.qualityRequest) target.textContent = '统计暂不可用，请刷新重试。'; }
+    }
+    const ventUrl = '/api/ventilation-events';
+    async function loadVent() {
+      const id = state.selectedId, token = state.ventRequest = Symbol();
+      const current = () => token === state.ventRequest && id === state.selectedId;
+      const picker = $('ventHistory'), button = $('ventButton'), result = $('comparison');
+      if (!id) return;
+      try {
+        const events = await api(`${ventUrl}?${new URLSearchParams({device_id:id,limit:10})}`);
+        if (!current()) return;
+        const open = events.find(e=>e.ended_at == null);
+        state.openEvent = open;
+        button.textContent = open ? '结束通风' : '开始通风';
+        button.disabled = state.savingVent || (!open && (!selectedDevice()?.online || !selectedReading() || Date.now()/1000-selectedReading().ts>90));
+        $('ventStatus').textContent = open ? `已记录 ${Math.max(0,Math.floor((Date.now()/1000-open.started_at)/60))} 分钟` : '手动记录开窗时间';
+        const event = events.find(e=>String(e.id)===picker.value) || events[0];
+        picker.hidden = !event;
+        if (!event) { result.textContent='暂无记录'; return; }
+        const options = events.map(e=>`<option value="${e.id}">${timeLabel(e.started_at)}${e.ended_at==null?' · 进行中':''}</option>`).join('');
+        if (picker.innerHTML !== options) picker.innerHTML = options;
+        picker.value = event.id;
+        if (event.ended_at == null) { result.textContent='通风记录中，关窗后请点击「结束通风」。'; return; }
+        const report = await api(`${ventUrl}/${event.id}/analysis`);
+        if (!current()) return;
+        const duration = `通风 ${number(report.duration_seconds/60)} 分钟`;
+        if (report.status === 'pending') { result.textContent=`${duration} · 等待关窗后采样，预计 ${timeLabel(report.ready_at)} 可查看。`; return; }
+        const metrics = report.metrics;
+        const gas = Object.keys(fields).filter(k=>k!=='temp' && k!=='humi' && metrics[k].delta != null);
+        const summary = gas.length ? `${gas.length} 路可比较，${gas.filter(k=>metrics[k].delta<0).length} 路均值下降` : '气体样本不足，无法评价';
+        result.innerHTML = `<p>${duration} · ${summary}</p>` + reportTable(['开窗前','关窗后','变化'], metrics, (m,k)=>[number(m.before,2),number(m.after,2),k==='temp'?signed(m.delta,'℃'):k==='humi'?signed(m.delta,'百分点'):signed(m.change_pct,'%')]);
+      } catch { if (current()) { button.disabled=true; result.textContent='暂时无法读取记录，请刷新重试。'; } }
+    }
+    $('ventButton').onclick = async () => {
+      const id = state.selectedId, open = state.openEvent;
+      if (!id || state.savingVent || (open && open.device_id !== id)) return;
+      state.savingVent = true;
+      $('ventButton').disabled = true;
+      try {
+        await api(open ? `${ventUrl}/${open.id}/finish` : ventUrl, {method:'POST', body:open ? undefined : JSON.stringify({device_id:id})});
+        if (id===state.selectedId) $('ventHistory').value='';
+      } catch(error) { showToast(error.message,true); }
+      finally { state.savingVent=false; await loadVent(); }
+    };
+    $('ventHistory').onchange = loadVent;
+    $('qualityHours').onchange = loadQuality;
     function renderMetrics(reading) {
+      renderSparks(reading);
       $("tempValue").innerHTML = `${escapeHtml(number(reading?.temp))}<span class="metric-unit">°C</span>`;
       $("humiValue").innerHTML = `${escapeHtml(number(reading?.humi))}<span class="metric-unit">%RH</span>`;
       $("aqValue").innerHTML = `${escapeHtml(number(reading?.aq_index, 2))}<span class="metric-unit">相对值</span>`;
@@ -737,7 +853,7 @@
         $(`${sensor.key}Value`).textContent = !reading
           ? "暂无数据" : validGasIndex(index) ? number(index, 2) : "无有效指数";
         const rsLabel = rs === null || rs === undefined ? "Rs 暂无数据" : `Rs ${number(rs, 2)} kΩ`;
-        const qualifier = sensor.odor ? ` · 气味参考：${sensor.odor}` : " · 相对指数参考";
+        const qualifier = " · 相对指数参考";
         $(`${sensor.key}Hint`).textContent = `${rsLabel}${qualifier}`;
       }
     }
@@ -753,7 +869,7 @@
         ...gasSensors.map(sensor => [
           `${sensor.label}（${sensor.key.toUpperCase()}）`,
           gasIndexText(reading[`${sensor.key}_aq`]),
-          sensor.odor ? `相对指数 · 气味参考：${sensor.odor}` : "相对指数 · 非消防报警"
+          "相对指数 · 仅供趋势参考"
         ]),
         ["Wi-Fi 信号", reading.rssi, "dBm · 信号强弱参考"]
       ];
@@ -798,7 +914,7 @@
     }
     function showCriticalAlert(alarm) {
       $("criticalTitle").textContent = `L3 严重提醒 · ${alarmMetricLabel(alarm.metric)}`;
-      $("criticalCopy").textContent = `设备 ${alarm.device_id}${alarm.room ? `（${alarm.room}）` : ""} 的${alarmDetail(alarm)}达到严重档。请立即开窗通风并检查现场与设备；必要时采取安全措施。`;
+      $("criticalCopy").textContent = `设备 ${alarm.device_id}${alarm.room ? `（${alarm.room}）` : ""} 的${alarmDetail(alarm)}达到严重档。请优先确认人身安全，检查现场与设备，按异常类型处理。`;
       $("criticalOverlay").hidden = false;
       $("criticalAck").focus();
     }
@@ -1164,6 +1280,7 @@
       if (state.refreshing) return;
       state.refreshing = true;
       $("refreshButton").disabled = true;
+      $("deviceSelect").disabled = true;
       try {
         const health = await api("/api/health");
         state.apiKeyEnabled = Boolean(health.api_key_enabled);
@@ -1173,13 +1290,31 @@
         if (state.apiKeyEnabled && !sessionStorage.getItem("air-api-key")) {
           throw new Error("后端已启用 API 密钥，请点击“设置 API 密钥”后重试。");
         }
-        const [latest, devices, alarms] = await Promise.all([
-          api("/api/latest"), api("/api/devices"), api("/api/alarms?limit=30")
-        ]);
+        const [latest, devices] = await Promise.all([api('/api/latest'), api('/api/devices')]);
         state.latest = latest;
         state.devices = devices;
-        state.alarms = alarms;
         renderDevicePicker();
+        const id = state.selectedId;
+        if (id !== state.lastDevice) {
+          state.lastDevice=id;
+          state.firstAlarmLoad=true;
+          state.qualityAt=0;
+          state.openEvent=null;
+          $('ventHistory').hidden=true;
+          $('ventHistory').value='';
+          $('ventButton').disabled=true;
+          $('ventButton').textContent='开始通风';
+          $('ventStatus').textContent='手动记录开窗时间';
+          $('qualityReport').textContent='等待设备';
+          $('comparison').textContent='暂无记录';
+          $('criticalOverlay').hidden=true;
+        }
+        const key = encodeURIComponent(id);
+        const [alarms, trends] = id ? await Promise.all([api(`/api/alarms?device_id=${key}&limit=30`), api(`/api/trends?device_id=${key}`).catch(()=>null)]) : [[],null];
+        state.alarms = alarms;
+        state.trends = trends?.metrics;
+        if (!state.qualityAt || Date.now()-state.qualityAt>60000) loadQuality();
+        loadVent();
         const reading = selectedReading();
         const device = selectedDevice();
         renderHero(reading, device);
@@ -1203,6 +1338,7 @@
         console.error("Dashboard refresh failed:", error);
       } finally {
         state.refreshing = false;
+        $('deviceSelect').disabled = false;
         $("refreshButton").disabled = false;
       }
     }
@@ -1381,16 +1517,13 @@
     $("clearDataButton").addEventListener("click", clearSelectedDeviceData);
     $("deviceSelect").addEventListener("change", async event => {
       state.selectedId = event.target.value;
-      $("deviceReadonly").value = state.selectedId || "请选择设备";
-      try {
-        const query = new URLSearchParams({ limit: "100", device_id: state.selectedId });
-        state.readings = await api(`/api/readings/page?${query}`);
-        renderReadings(state.readings);
-        renderHero(selectedReading(), selectedDevice());
-        renderMetrics(selectedReading());
-        renderSummary(selectedReading(), selectedDevice());
-        await Promise.all([refreshCharts(), refreshThresholds()]);
-      } catch (error) { showToast(`设备数据读取失败：${error.message}`, true); }
+      $('ventButton').disabled=true;
+      $('clearDataButton').disabled=true;
+      state.alarms=[];
+      state.trends=null;
+      renderHero(selectedReading(),selectedDevice());
+      renderMetrics(selectedReading());
+      await refresh();
     });
     $("metricSelect").addEventListener("change", () => refreshHistory().catch(error => showToast(error.message, true)));
     $("rangeSelect").addEventListener("change", () => refreshCharts().catch(error => showToast(error.message, true)));
