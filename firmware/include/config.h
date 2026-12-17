@@ -7,27 +7,45 @@
 // 实际样机使用 ESP32-S3-DevKitC-1。接线表见 firmware/README.md 与 docs/。
 // 其余开发板请同步修改引脚、模拟输入衰减和 PlatformIO 板型。
 // ---------------------------------------------------------------------------
-constexpr uint8_t DHT_PIN = 4;
+// 来自当前实机源码 w3_mqtt：DHT22 接 GPIO5（GPIO4 实测异常），
+// 板载 WS2812 RGB 在 GPIO48（DevKitC-1 v1.0 为 GPIO38，需按板子修改）。
+constexpr uint8_t DHT_PIN = 5;
 constexpr uint8_t DHT_TYPE = DHT22;
 constexpr uint8_t MQ135_PIN = 1;
+constexpr uint8_t RGB_LED_PIN = 48;
+constexpr uint8_t RGB_LED_BRIGHTNESS = 40;
+constexpr bool RGB_STATUS_ENABLED = true;
+constexpr uint32_t RGB_REFRESH_MS = 100;
+// 外接红/绿 LED 和蜂鸣器不是当前实机源码确认的硬件。
+// 如实际已经焊接，请按引脚表改为 true 并核对电平。
 constexpr uint8_t BUZZER_PIN = 21;
 constexpr uint8_t LED_GREEN_PIN = 47;
 constexpr uint8_t LED_RED_PIN = 14;
 constexpr bool BUZZER_ACTIVE_HIGH = true;
 constexpr bool LED_ACTIVE_HIGH = true;
+constexpr bool BUZZER_ENABLED = false;
+constexpr bool EXTERNAL_LEDS_ENABLED = false;
 
 // ---------------------------------------------------------------------------
 // Network and MQTT
-// 请填写真实值后再烧录；不要把包含真实口令的版本提交到 Git。
+// 真实凭据放在本地 firmware/include/secrets.h（已加入 .gitignore），
+// 该文件缺失时才使用这里的占位值。secrets.example.h 是模板。
 // ---------------------------------------------------------------------------
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
 constexpr char WIFI_SSID[] = "YOUR_WIFI_SSID";
 constexpr char WIFI_PASSWORD[] = "YOUR_WIFI_PASSWORD";
 constexpr char MQTT_HOST[] = "YOUR_MQTT_HOST";
 constexpr uint16_t MQTT_PORT = 1883;
 constexpr char MQTT_USERNAME[] = "";
 constexpr char MQTT_PASSWORD[] = "";
-constexpr char DEVICE_ID[] = "esp32s3-a1";
-constexpr char ROOM[] = "dorm-302";
+#endif
+constexpr char DEVICE_ID[] = "esp32-a1";
+constexpr char ROOM[] = "dorm-314";
+// 当前实机和课程旧版协议使用 dorm/{room}/env；改成 false 则发布到
+// home/{room}/{device}/data。后端同时兼容两种主题。
+constexpr bool USE_LEGACY_TOPIC = true;
 
 // ---------------------------------------------------------------------------
 // Timing and buffering

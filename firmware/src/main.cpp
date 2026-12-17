@@ -5,6 +5,7 @@
 #include <MQTT.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#include <esp32-hal-rgb-led.h>
 #include <esp_task_wdt.h>
 #include <math.h>
 #include <time.h>
@@ -86,6 +87,8 @@ uint32_t wifiRetryDelay = WIFI_RETRY_MIN_MS;
 uint32_t mqttRetryDelay = MQTT_RETRY_MIN_MS;
 uint32_t lastSampleAt = 0;
 uint32_t lastCacheFlushAt = 0;
+uint32_t lastTxSuccessAt = 0;
+uint32_t lastRgbUpdateAt = 0;
 String serialCommand;
 
 // ---------------------------------------------------------------------------
@@ -287,6 +290,7 @@ void flushCache(uint32_t now) {
       Serial.printf("[CACHE] publish failed fc=%u\n", mqtt.lastError());
       break;
     }
+    lastTxSuccessAt = now;
     cacheErase(cacheOldestSeq);
     cacheOldestSeq++;
     cacheCount--;
@@ -344,6 +348,38 @@ Measurement readMeasurement() {
 
 String buildReadingPayload(const Measurement &measurement) {
   JsonDocument doc;
+  if (USE_LEGACY_TOPIC) {
+    // Keep the field names used by the course's dorm/{room}/env contract.
+    // sensor_status and flag are additive fields used by our backend for
+    // fault tracking and cached replay.
+    const time_t now = time(nullptr);
+    if (now > 100000) doc["ts"] = static_cast<uint32_t>(now);
+    else doc["ts"] = nullptr;
+    doc["dev"] = DEVICE_ID;
+    doc["room"] = ROOM;
+    if (measurement.dhtValid) {
+      doc["t"] = measurement.temperature;
+      doc["h"] = measurement.humidity;
+    } else {
+      doc["t"] = nullptr;
+      doc["h"] = nullptr;
+    }
+    if (measurement.mqValid) {
+      doc["rs"] = measurement.rsKohm;
+      doc["aq"] = measurement.aqIndex;
+      doc["aq_raw"] = measurement.aqRaw;
+    } else {
+      doc["rs"] = nullptr;
+      doc["aq"] = nullptr;
+      doc["aq_raw"] = nullptr;
+    }
+    doc["sensor_status"] = sensorFault ? "SENSOR_ERR" : "OK";
+    doc["rssi"] = WiFi.RSSI();
+    doc["flag"] = sensorFault ? "SENSOR_ERR" : "OK";
+    String payload;
+    serializeJson(doc, payload);
+    return payload;
+  }
   doc["device_id"] = DEVICE_ID;
   doc["room"] = ROOM;
   const time_t now = time(nullptr);
@@ -438,12 +474,14 @@ void updateLocalMetric(DebouncedAlarm &state, float value,
 }
 
 void setBuzzer(bool on) {
+  if (!BUZZER_ENABLED) return;
   const uint8_t level = on == BUZZER_ACTIVE_HIGH ? HIGH : LOW;
   digitalWrite(BUZZER_PIN, level);
   buzzOutputOn = on;
 }
 
 void setLed(uint8_t pin, bool on) {
+  if (!EXTERNAL_LEDS_ENABLED) return;
   const uint8_t level = on == LED_ACTIVE_HIGH ? HIGH : LOW;
   digitalWrite(pin, level);
 }
@@ -456,6 +494,7 @@ void stopBuzzPattern() {
 }
 
 void startBuzzPattern(uint8_t level) {
+  if (!BUZZER_ENABLED) return;
   stopBuzzPattern();
   if (level == 2) {
     buzzPattern = SHORT_BEEP_PATTERN;
@@ -544,6 +583,46 @@ void serviceLeds(uint32_t now) {
   }
 }
 
+void serviceRgbStatus(uint32_t now) {
+  if (!RGB_STATUS_ENABLED) return;
+  if (now - lastRgbUpdateAt < RGB_REFRESH_MS) return;
+  lastRgbUpdateAt = now;
+  uint8_t red = 0;
+  uint8_t green = 0;
+  uint8_t blue = 0;
+  const uint8_t bright = RGB_LED_BRIGHTNESS;
+  const auto pulse = [now](uint32_t period, uint32_t onMs) {
+    return (now % period) < onMs;
+  };
+  if (sensorFault) {
+    if (pulse(450, 150)) {
+      red = bright;
+      green = bright / 2;
+    }
+  } else if (indicatedAlarmLevel == 3) {
+    if (pulse(600, 300)) red = bright;
+  } else if (indicatedAlarmLevel == 2) {
+    if (pulse(1000, 120)) red = bright;
+  } else if (indicatedAlarmLevel == 1) {
+    if (pulse(1000, 120)) {
+      red = bright;
+      green = bright / 2;
+    }
+  } else if (WiFi.status() != WL_CONNECTED) {
+    if (pulse(1000, 120)) blue = bright;
+  } else if (!mqttReady()) {
+    if (pulse(1000, 120)) {
+      red = bright;
+      green = bright / 2;
+    }
+  } else if (lastTxSuccessAt == 0 || now - lastTxSuccessAt >= 15000) {
+    if (pulse(600, 300)) red = bright;
+  } else if (pulse(1000, 150)) {
+    green = bright;
+  }
+  rgbLedWrite(RGB_LED_PIN, red, green, blue);
+}
+
 // ---------------------------------------------------------------------------
 // Wi-Fi / MQTT
 // ---------------------------------------------------------------------------
@@ -599,6 +678,7 @@ void serviceMqtt(uint32_t now) {
     mqttRetryDelay = MQTT_RETRY_MIN_MS;
     Serial.println("[MQTT] Connected");
     const bool statusPublished = mqtt.publish(statusTopic.c_str(), "online", true, 1);
+    if (statusPublished) lastTxSuccessAt = now;
     Serial.printf("[MQTT] status_publish=%s\n", statusPublished ? "OK" : "FAILED");
     lastCacheFlushAt = now - CACHE_FLUSH_INTERVAL_MS;
   } else {
@@ -674,6 +754,7 @@ void takeAndPublishMeasurement() {
   if (mqttReady()) {
     const bool published = mqtt.publish(dataTopic.c_str(), payload, false, 1);
     if (published) {
+      lastTxSuccessAt = millis();
       Serial.printf("[PUB] OK topic=%s\n", dataTopic.c_str());
     } else {
       Serial.printf("[PUB] FAILED topic=%s error=%u\n", dataTopic.c_str(),
@@ -690,9 +771,12 @@ void setup() {
   Serial.begin(115200);
   delay(300);
 
-  pinMode(BUZZER_PIN, OUTPUT);
-  pinMode(LED_GREEN_PIN, OUTPUT);
-  pinMode(LED_RED_PIN, OUTPUT);
+  if (BUZZER_ENABLED) pinMode(BUZZER_PIN, OUTPUT);
+  if (EXTERNAL_LEDS_ENABLED) {
+    pinMode(LED_GREEN_PIN, OUTPUT);
+    pinMode(LED_RED_PIN, OUTPUT);
+  }
+  if (RGB_STATUS_ENABLED) rgbLedWrite(RGB_LED_PIN, 0, 0, 0);
   setBuzzer(false);
   setLed(LED_GREEN_PIN, false);
   setLed(LED_RED_PIN, false);
@@ -716,11 +800,17 @@ void setup() {
   }
   esp_task_wdt_add(nullptr);
 
-  dataTopic = "home/" + String(ROOM) + "/" + String(DEVICE_ID) + "/data";
-  statusTopic = "home/" + String(ROOM) + "/" + String(DEVICE_ID) + "/status";
+  if (USE_LEGACY_TOPIC) {
+    dataTopic = "dorm/" + String(ROOM) + "/env";
+    statusTopic = "dorm/" + String(ROOM) + "/status";
+  } else {
+    dataTopic = "home/" + String(ROOM) + "/" + String(DEVICE_ID) + "/data";
+    statusTopic = "home/" + String(ROOM) + "/" + String(DEVICE_ID) + "/status";
+  }
   clientId = String(DEVICE_ID) + "-" + String(static_cast<uint32_t>(ESP.getEfuseMac()), HEX);
 
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   lastWifiAttempt = millis();
   configTime(8 * 3600, 0, "pool.ntp.org", "ntp.aliyun.com");
@@ -760,6 +850,7 @@ void loop() {
   if (cacheCount == 0 && LittleFS.exists(CACHE_FILE)) clearCacheIfEmpty();
   serviceBuzzPattern(now);
   serviceLeds(now);
+  serviceRgbStatus(now);
 
   esp_task_wdt_reset();
   delay(2);

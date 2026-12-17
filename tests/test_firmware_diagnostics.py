@@ -39,6 +39,31 @@ class FirmwareDiagnosticsTests(unittest.TestCase):
         self.assertNotIn("C:/pio_build", platformio)
         self.assertNotIn("PubSubClient", platformio)
 
+    def test_firmware_matches_confirmed_board_wiring_and_topic(self) -> None:
+        root = Path(__file__).parent.parent
+        source = (root / "firmware" / "src" / "main.cpp").read_text(encoding="utf-8")
+        header = (root / "firmware" / "include" / "config.h").read_text(encoding="utf-8")
+
+        self.assertIn("DHT_PIN = 5", header)
+        self.assertIn("RGB_LED_PIN = 48", header)
+        self.assertIn('DEVICE_ID[] = "esp32-a1"', header)
+        self.assertIn('ROOM[] = "dorm-314"', header)
+        self.assertIn("USE_LEGACY_TOPIC = true", header)
+        self.assertIn("rgbLedWrite", source)
+        self.assertIn('dataTopic = "dorm/"', source)
+        self.assertIn('statusTopic = "dorm/"', source)
+
+    def test_firmware_secrets_are_local_only(self) -> None:
+        root = Path(__file__).parent.parent
+        header = (root / "firmware" / "include" / "config.h").read_text(encoding="utf-8")
+        ignored = (root / ".gitignore").read_text(encoding="utf-8")
+        example = root / "firmware" / "include" / "secrets.example.h"
+
+        self.assertIn('__has_include("secrets.h")', header)
+        self.assertIn("firmware/include/secrets.h", ignored)
+        self.assertTrue(example.exists())
+        self.assertIn("YOUR_WIFI_SSID", example.read_text(encoding="utf-8"))
+
     def test_firmware_uses_receive_safe_sensor_failure_handling(self) -> None:
         source = (
             Path(__file__).parent.parent / "firmware" / "src" / "main.cpp"

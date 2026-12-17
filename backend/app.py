@@ -39,11 +39,13 @@ MQTT_TOPIC = "home/+/+/data"
 MQTT_STATUS_TOPIC = "home/+/+/status"
 MQTT_LEGACY_TOPIC = "dorm/+/env"
 MQTT_LEGACY_STATUS_TOPIC = "dorm/+/status"
+MQTT_LEGACY_ERROR_TOPIC = "dorm/+/err"
 MQTT_SUBSCRIPTIONS = [
     (MQTT_TOPIC, 1),
     (MQTT_STATUS_TOPIC, 1),
     (MQTT_LEGACY_TOPIC, 1),
     (MQTT_LEGACY_STATUS_TOPIC, 1),
+    (MQTT_LEGACY_ERROR_TOPIC, 1),
 ]
 ONLINE_TIMEOUT_SECONDS = int(os.getenv("ONLINE_TIMEOUT_SECONDS", "90"))
 ALARM_DEDUP_SECONDS = int(os.getenv("ALARM_DEDUP_SECONDS", str(5 * 60)))
@@ -771,6 +773,51 @@ def mqtt_legacy_status_message(_client: Any, _userdata: Any, message: Any) -> No
     update_device_status(devices[0]["device_id"], status == "online")
 
 
+def mqtt_legacy_error_message(
+    _client: Any, _userdata: Any, message: Any
+) -> None:
+    """Translate the old firmware's /err packet into a sensor-fault reading."""
+    try:
+        parts = message.topic.split("/")
+        if len(parts) != 3 or parts[0] != "dorm" or parts[2] != "err":
+            raise ValueError("unsupported legacy error topic")
+        data = json.loads(message.payload.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("legacy error payload must be an object")
+        room = parts[1]
+        if data.get("room") != room:
+            raise ValueError("legacy error topic room does not match payload")
+        device_id = data.get("dev")
+        if not isinstance(device_id, str) or not device_id:
+            raise ValueError("legacy error payload has no dev")
+        fault = str(data.get("err", "")).strip()
+        if not fault:
+            raise ValueError("legacy error payload has no err")
+        recovered = str(data.get("detail", "")).strip().lower() == "recovered"
+        timestamp = data.get("ts")
+        ts = (
+            int(timestamp)
+            if isinstance(timestamp, (int, float)) and timestamp >= 0
+            else None
+        )
+        save_reading(
+            ReadingIn(
+                device_id=device_id,
+                room=room,
+                ts=ts,
+                sensor_status="OK" if recovered else "SENSOR_ERR",
+                flag="RECOVERED" if recovered else "SENSOR_ERR",
+                rssi=data.get("rssi"),
+            )
+        )
+        logger.info(
+            "legacy sensor error dev=%s room=%s error=%s recovered=%s",
+            device_id, room, fault, recovered,
+        )
+    except Exception as exc:
+        logger.warning("ignored invalid legacy MQTT error: %s", exc)
+
+
 def mqtt_connected(
     _client: Any, _userdata: Any, _flags: Any, reason_code: Any, _properties: Any
 ) -> None:
@@ -811,6 +858,9 @@ def start_mqtt() -> None:
     _mqtt_client.message_callback_add(MQTT_STATUS_TOPIC, mqtt_status_message)
     _mqtt_client.message_callback_add(
         MQTT_LEGACY_STATUS_TOPIC, mqtt_legacy_status_message
+    )
+    _mqtt_client.message_callback_add(
+        MQTT_LEGACY_ERROR_TOPIC, mqtt_legacy_error_message
     )
     _mqtt_client.connect_async(MQTT_HOST, MQTT_PORT, keepalive=30)
     _mqtt_client.loop_start()
