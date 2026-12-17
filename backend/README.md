@@ -39,7 +39,7 @@ py -m uvicorn backend.app:app --host 0.0.0.0 --port 8000
 | 空气指数 | >1.0 | >1.5 | >2.5 |
 | CO₂（预留） | >1000 | >1400 | >1800 |
 
-MQ-135 指数是相对趋势，不是 CO₂ 浓度。当前前端不展示 CO₂；真实 CO₂ 字段留给未来传感器升级。
+四路 MQ 指数都是相对趋势，不是 CO₂ 或目标气体浓度；前端不展示 CO₂。当前实物上报告 MQ-136/MQ-137/MQ-2，仓库固件尚未包含这三路采集。
 
 ## 接口
 
@@ -57,7 +57,10 @@ MQ-135 指数是相对趋势，不是 CO₂ 浓度。当前前端不展示 CO₂
 - `PUT /api/threshold`：更新三级阈值；`GET /api/thresholds`：查询已保存阈值。
 - `GET/PUT /api/config`：采样/推送周期，预留供后续 MQTT `cmd` 使用。
 - `GET /api/export.csv`：导出 CSV。
-- `GET/POST /api/ventilation-events`、`GET /api/ventilation-events/{id}/analysis`：通风事件和 CO₂ 效果分析（需真实 CO₂ 数据）。
+- `GET/POST /api/ventilation-events`：通风事件列表与开始记录；`POST /api/ventilation-events/{id}/finish`：结束当前记录。
+- `GET /api/ventilation-events/{id}/analysis`：开始前和结束后各 5 分钟的四路 MQ 与温湿度对比；保留原有 CO₂ 字段。
+- `GET /api/trends?device_id=...`：四路 MQ 近 30 分钟每分钟均值及前后 5 分钟变化百分比。
+- `GET /api/quality?device_id=...&hours=24|72`：按 5 秒格统计采样完整率、最长连续缺采和各通道均值、最低、最高、有效格数。
 - `POST /api/maintenance/cleanup`：清理过期数据。
 - `POST /api/maintenance/clear`：清除指定设备采样、告警和去抖状态，保留设备、阈值和配置。
 - `POST /api/maintenance/backup`、`GET /api/maintenance/backups`：SQLite 备份。
@@ -90,7 +93,7 @@ MQ-135 指数是相对趋势，不是 CO₂ 浓度。当前前端不展示 CO₂
 
 MQTT 连接成功和重连成功都会重新订阅。后端支持 MQTT 用户名、密码和 TLS 环境变量。缓存补传的报文 `flag` 为 `CACHED`，但服务端仍按原始 `ts` 入库。在线/离线使用 retained 状态和 LWT。
 
-旧版 `dorm/{room}/env` 字段映射：`dev→device_id`、`t→temp`、`h→humi`、`aq→aq_index`、`rs→rs_kohm`。同时保存 `mq136_rs/mq136_aq`、`mq137_rs/mq137_aq`、`mq2_rs/mq2_aq`，但不把它们解释为 ppm 或环境安全结论。主题房间与报文 room 不一致时丢弃。
+旧版 `dorm/{room}/env` 字段映射：`dev→device_id`、`t→temp`、`h→humi`、`aq→aq_index`、`rs→rs_kohm`。同时保存 `mq136_rs/mq136_aq`、`mq137_rs/mq137_aq`、`mq2_rs/mq2_aq`，但不把它们解释为 ppm 或环境安全结论。主题房间与报文 room 不一致时丢弃。当前实物正在通过这条兼容路径上报。
 
 ### 安全
 
@@ -112,4 +115,4 @@ py -m pip install -r .\backend\requirements-dev.txt
 py -m unittest discover -s tests -v
 ```
 
-当前测试为 55 项。`requirements-dev.txt` 中的 `httpx` 是 FastAPI TestClient 的测试依赖，不是运行时依赖。
+当前测试为 61 项。`requirements-dev.txt` 中的 `httpx` 是 FastAPI TestClient 的测试依赖，不是运行时依赖。
