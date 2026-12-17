@@ -63,7 +63,7 @@ def main() -> None:
             result.wait_for_publish()
             print(
                 f"{args.device_id}: scenario={args.scenario} "
-                f"co2={payload['co2_ppm']} aq={payload['aq_index']}"
+                f"aq={payload['aq_index']} status={payload['sensor_status']}"
             )
             if args.offline_after and step + 1 == args.offline_after:
                 # Close the socket without MQTT DISCONNECT so the broker emits the will.

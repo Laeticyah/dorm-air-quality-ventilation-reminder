@@ -1,0 +1,13 @@
+{
+  "pages": [
+    "pages/index/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "宿舍空气监测",
+    "navigationBarBackgroundColor": "#153a35",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f3f6f1"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

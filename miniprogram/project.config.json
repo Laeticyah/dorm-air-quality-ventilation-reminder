@@ -1,0 +1,15 @@
+{
+  "description": "宿舍空气监测微信小程序",
+  "appid": "touristappid",
+  "projectname": "宿舍空气监测小程序",
+  "miniprogramRoot": "./",
+  "compileType": "miniprogram",
+  "libVersion": "latest",
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true
+  }
+}

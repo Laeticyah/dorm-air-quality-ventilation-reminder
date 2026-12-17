@@ -11,26 +11,24 @@ from urllib.request import Request, urlopen
 
 def build_reading(device_id: str, room: str, timestamp: int, step: int, scenario: str) -> dict:
     values = {
-        "normal": (23.5, 52.0, 620.0, 0.65),
-        "rising": (24.0 + step * 0.15, 55.0, 720.0 + step * 85.0, 0.7),
-        "window": (25.0, 65.0, max(620.0, 1900.0 - step * 180.0), 0.8),
-        "spike": (24.0, 55.0, 780.0, 0.9 if 3 <= step <= 4 else 0.7),
-        "error": (None, None, None, None),
+        "normal": (23.5, 52.0, 0.65),
+        "rising": (24.0 + step * 0.1, 55.0, 0.8 + step * 0.2),
+        "window": (25.0, 65.0, max(0.7, 3.2 - step * 0.22)),
+        "spike": (24.0, 55.0, 1.8 if 3 <= step <= 4 else 0.7),
+        "error": (None, None, None),
     }
-    temp, humi, co2, aq_index = values[scenario]
+    temp, humi, aq_index = values[scenario]
     return {
         "device_id": device_id,
         "room": room,
         "ts": timestamp,
         "temp": temp,
         "humi": humi,
-        "co2_ppm": co2,
-        "co2_valid": scenario != "error",
-        "sensor_status": "ERROR" if scenario == "error" else "OK",
         "aq_index": aq_index,
         "aq_raw": int(aq_index * 1000) if aq_index is not None else None,
+        "sensor_status": "SENSOR_ERR" if scenario == "error" else "OK",
         "rssi": -55,
-        "flag": "SENSOR_ERROR" if scenario == "error" else "OK",
+        "flag": "SENSOR_ERR" if scenario == "error" else "OK",
     }
 
 
@@ -66,7 +64,7 @@ def main() -> None:
         post_json(args.endpoint, payload)
         print(
             f"{args.device_id}: scenario={args.scenario} "
-            f"co2={payload['co2_ppm']} aq={payload['aq_index']}"
+            f"aq={payload['aq_index']} status={payload['sensor_status']}"
         )
         if not args.no_wait and step + 1 < args.count:
             time.sleep(max(args.interval, 0.0))

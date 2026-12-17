@@ -1,4 +1,5 @@
 import tempfile
+import time
 import unittest
 import json
 from contextlib import closing
@@ -7,6 +8,7 @@ from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from backend import app as backend
+from tools.simulate_device import build_reading
 
 
 class BackendTests(unittest.TestCase):
@@ -17,6 +19,34 @@ class BackendTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.temp_dir.cleanup()
+
+    def test_mqtt_connection_restores_subscriptions_after_reconnect(self) -> None:
+        class FakeMqttClient:
+            def __init__(self) -> None:
+                self.subscriptions = []
+
+            def subscribe(self, topics: list[tuple[str, int]]) -> tuple[int, int]:
+                self.subscriptions.append(topics)
+                return 0, len(self.subscriptions)
+
+        client = FakeMqttClient()
+        backend.mqtt_connected(
+            client,
+            None,
+            None,
+            SimpleNamespace(is_failure=False),
+            None,
+        )
+
+        self.assertEqual(
+            client.subscriptions,
+            [[
+                (backend.MQTT_TOPIC, 1),
+                (backend.MQTT_STATUS_TOPIC, 1),
+                (backend.MQTT_LEGACY_TOPIC, 1),
+                (backend.MQTT_LEGACY_STATUS_TOPIC, 1),
+            ]],
+        )
 
     def test_reading_creates_device_and_deduplicates_alarm(self) -> None:
         payload = backend.ReadingIn(
@@ -34,7 +64,230 @@ class BackendTests(unittest.TestCase):
             alarms = db.execute("SELECT metric, level FROM alarm").fetchall()
         self.assertEqual([(row["device_id"], row["online"]) for row in devices], [("esp32-a1", 1)])
         self.assertEqual(len(alarms), 3)
-        self.assertTrue(all(row["level"] == "L3" for row in alarms))
+        self.assertEqual(
+            sorted((row["metric"], row["level"]) for row in alarms),
+            [("aq_index", "L3"), ("humi", "L2"), ("temp", "L2")],
+        )
+
+    def test_temp_alarm_has_three_levels_and_five_percent_hysteresis(self) -> None:
+        for timestamp in (1000, 1010, 1020):
+            backend.save_reading(
+                backend.ReadingIn(
+                    device_id="level-device",
+                    room="dorm-302",
+                    ts=timestamp,
+                    temp=27,
+                )
+            )
+        for timestamp in (1030, 1040, 1050):
+            backend.save_reading(
+                backend.ReadingIn(
+                    device_id="level-device",
+                    room="dorm-302",
+                    ts=timestamp,
+                    temp=31,
+                )
+            )
+        for timestamp in (1060, 1070, 1080):
+            backend.save_reading(
+                backend.ReadingIn(
+                    device_id="level-device",
+                    room="dorm-302",
+                    ts=timestamp,
+                    temp=37,
+                )
+            )
+        latest = backend.latest("level-device")[0]
+        self.assertEqual(latest["levels"]["temp"], "L3")
+
+        # At 29.5 the raw level is already L1, but it is still inside the 5%
+        # recovery band below the L2 threshold (30 * 0.95 = 28.5).
+        for timestamp in (1090, 1100, 1110):
+            backend.save_reading(
+                backend.ReadingIn(
+                    device_id="level-device",
+                    room="dorm-302",
+                    ts=timestamp,
+                    temp=29.5,
+                )
+            )
+        self.assertEqual(backend.latest("level-device")[0]["levels"]["temp"], "L2")
+        for timestamp in (1120, 1130, 1140):
+            backend.save_reading(
+                backend.ReadingIn(
+                    device_id="level-device",
+                    room="dorm-302",
+                    ts=timestamp,
+                    temp=28.4,
+                )
+            )
+        self.assertEqual(backend.latest("level-device")[0]["levels"]["temp"], "L1")
+        for timestamp in (1150, 1160, 1170):
+            backend.save_reading(
+                backend.ReadingIn(
+                    device_id="level-device",
+                    room="dorm-302",
+                    ts=timestamp,
+                    temp=25,
+                )
+            )
+        self.assertEqual(backend.latest("level-device")[0]["levels"]["temp"], "L1")
+        for timestamp in (1180, 1190, 1200):
+            backend.save_reading(
+                backend.ReadingIn(
+                    device_id="level-device",
+                    room="dorm-302",
+                    ts=timestamp,
+                    temp=24,
+                )
+            )
+        self.assertEqual(backend.latest("level-device")[0]["levels"], {})
+        with closing(backend.connect_db()) as db:
+            levels = {
+                row["level"]
+                for row in db.execute(
+                    "SELECT level FROM alarm WHERE device_id=? AND metric='temp'",
+                    ("level-device",),
+                )
+            }
+            unrecovered = db.execute(
+                """
+                SELECT COUNT(*) FROM alarm
+                WHERE device_id=? AND metric='temp' AND recovered=0
+                """,
+                ("level-device",),
+            ).fetchone()[0]
+        self.assertEqual(levels, {"L1", "L2", "L3"})
+        self.assertEqual(unrecovered, 0)
+
+    def test_demo_rising_scenario_creates_visible_air_index_alarm(self) -> None:
+        for step in range(12):
+            backend.save_reading(
+                backend.ReadingIn(
+                    **build_reading(
+                        "demo-device", "dorm-302", 1000 + step * 5, step, "rising"
+                    )
+                )
+            )
+        self.assertEqual(
+            backend.latest("demo-device")[0]["levels"].get("aq_index"), "L3"
+        )
+        with closing(backend.connect_db()) as db:
+            levels = {
+                row["level"]
+                for row in db.execute(
+                    "SELECT level FROM alarm WHERE device_id=? AND metric='aq_index'",
+                    ("demo-device",),
+                )
+            }
+        self.assertIn("L3", levels)
+        self.assertFalse(
+            any(
+                row["metric"] == "co2_ppm"
+                for row in self._device_alarms("demo-device")
+            )
+        )
+
+    @staticmethod
+    def _device_alarms(device_id: str) -> list[dict]:
+        with closing(backend.connect_db()) as db:
+            return [
+                dict(row)
+                for row in db.execute(
+                    "SELECT metric FROM alarm WHERE device_id=?", (device_id,)
+                )
+            ]
+
+    def test_invalid_threshold_interval_is_rejected(self) -> None:
+        client = TestClient(backend.app)
+        response = client.put(
+            "/api/threshold",
+            json={
+                "device_id": "esp32-a1",
+                "metric": "temp",
+                "warn_hi": 30,
+                "alert_hi": 29,
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        response = client.put(
+            "/api/threshold",
+            json={
+                "device_id": "esp32-a1",
+                "metric": "temp",
+                "notice_lo": 22,
+                "warn_lo": 23,
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_two_sensor_errors_create_and_clear_a_sensor_alarm(self) -> None:
+        for timestamp in (1000, 1010):
+            backend.save_reading(
+                backend.ReadingIn(
+                    device_id="sensor-device",
+                    room="dorm-302",
+                    ts=timestamp,
+                    temp=24,
+                    humi=50,
+                    sensor_status="SENSOR_ERR",
+                    flag="SENSOR_ERR",
+                )
+            )
+        with closing(backend.connect_db()) as db:
+            alarms = db.execute(
+                "SELECT metric, level, recovered FROM alarm WHERE device_id=?",
+                ("sensor-device",),
+            ).fetchall()
+        self.assertEqual(
+            [(row["metric"], row["level"], row["recovered"]) for row in alarms],
+            [("sensor", "L2", 0)],
+        )
+        self.assertEqual(backend.latest("sensor-device")[0]["levels"]["sensor"], "L2")
+
+        backend.save_reading(
+            backend.ReadingIn(
+                device_id="sensor-device",
+                room="dorm-302",
+                ts=1020,
+                temp=24,
+                humi=50,
+                sensor_status="OK",
+                flag="OK",
+            )
+        )
+        with closing(backend.connect_db()) as db:
+            alarm = db.execute(
+                "SELECT recovered FROM alarm WHERE device_id=? AND metric='sensor'",
+                ("sensor-device",),
+            ).fetchone()
+        self.assertEqual(alarm["recovered"], 1)
+        self.assertEqual(backend.latest("sensor-device")[0]["levels"], {})
+
+    def test_latest_uses_sample_time_not_insert_order(self) -> None:
+        backend.save_reading(
+            backend.ReadingIn(
+                device_id="backfill-device",
+                room="dorm-302",
+                ts=2000,
+                temp=24,
+            )
+        )
+        backend.save_reading(
+            backend.ReadingIn(
+                device_id="backfill-device",
+                room="dorm-302",
+                ts=1000,
+                temp=28,
+                flag="CACHED",
+            )
+        )
+        latest = backend.latest("backfill-device")[0]
+        self.assertEqual(latest["ts"], 2000)
+        self.assertEqual(latest["temp"], 24)
+        self.assertGreaterEqual(
+            backend.devices()[0]["last_seen"], int(time.time()) - 5
+        )
 
     def test_history_can_aggregate_by_minute(self) -> None:
         for timestamp, value in ((60, 1.0), (90, 2.0), (120, 4.0)):
@@ -60,6 +313,14 @@ class BackendTests(unittest.TestCase):
                 temp=24,
             )
         )
+        # last_seen is the server receive time (supporting cached backfill),
+        # so simulate a missed heartbeat explicitly.
+        with closing(backend.connect_db()) as db:
+            db.execute(
+                "UPDATE device SET last_seen=? WHERE device_id=?",
+                (int(time.time()) - 1000, "esp32-a1"),
+            )
+            db.commit()
         rows = backend.devices()
         self.assertEqual(rows[0]["online"], 0)
 
@@ -332,6 +593,128 @@ class BackendTests(unittest.TestCase):
         finally:
             backend.BACKUP_DIR = original
 
+    def test_clear_device_data_removes_only_readings_and_alarms(self) -> None:
+        client = TestClient(backend.app)
+        for device_id, room, timestamp in (
+            ("selected-device", "dorm-301", 1000),
+            ("other-device", "dorm-302", 1001),
+        ):
+            backend.save_reading(
+                backend.ReadingIn(
+                    device_id=device_id,
+                    room=room,
+                    ts=timestamp,
+                    temp=31,
+                )
+            )
+        with closing(backend.connect_db()) as db:
+            db.execute(
+                "INSERT INTO alarm(device_id, metric, level, value, ts) VALUES (?, ?, ?, ?, ?)",
+                ("selected-device", "temp", "L2", 31, 1000),
+            )
+            db.execute(
+                "INSERT INTO alarm(device_id, metric, level, value, ts) VALUES (?, ?, ?, ?, ?)",
+                ("other-device", "temp", "L2", 31, 1001),
+            )
+            db.execute(
+                """
+                INSERT INTO alarm_state(device_id, metric, high_count) VALUES (?, ?, ?)
+                ON CONFLICT(device_id, metric) DO UPDATE SET high_count=excluded.high_count
+                """,
+                ("selected-device", "temp", 2),
+            )
+            db.execute(
+                "INSERT INTO threshold(device_id, metric, warn_hi) VALUES (?, ?, ?)",
+                ("selected-device", "temp", 28),
+            )
+            db.execute(
+                "INSERT INTO config(device_id, sample_interval, push_interval) VALUES (?, ?, ?)",
+                ("selected-device", 5, 30),
+            )
+            db.commit()
+
+        response = client.post(
+            "/api/maintenance/clear",
+            json={"device_id": "selected-device"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                "device_id": "selected-device",
+                "deleted_readings": 1,
+                "deleted_alarms": 1,
+            },
+        )
+        with closing(backend.connect_db()) as db:
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM reading WHERE device_id='selected-device'"
+                ).fetchone()[0],
+                0,
+            )
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM alarm WHERE device_id='selected-device'"
+                ).fetchone()[0],
+                0,
+            )
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM alarm_state WHERE device_id='selected-device'"
+                ).fetchone()[0],
+                0,
+            )
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM reading WHERE device_id='other-device'"
+                ).fetchone()[0],
+                1,
+            )
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM alarm WHERE device_id='other-device'"
+                ).fetchone()[0],
+                1,
+            )
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM device WHERE device_id='selected-device'"
+                ).fetchone()[0],
+                1,
+            )
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM threshold WHERE device_id='selected-device'"
+                ).fetchone()[0],
+                1,
+            )
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM config WHERE device_id='selected-device'"
+                ).fetchone()[0],
+                1,
+            )
+
+    def test_clear_device_data_rejects_unknown_device_without_mutation(self) -> None:
+        backend.save_reading(
+            backend.ReadingIn(
+                device_id="existing-device",
+                room="dorm-301",
+                ts=1000,
+                temp=24,
+            )
+        )
+
+        response = TestClient(backend.app).post(
+            "/api/maintenance/clear",
+            json={"device_id": "missing-device"},
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(len(backend.latest("existing-device")), 1)
+
     def test_api_key_middleware_protects_api_when_enabled(self) -> None:
         original = backend.API_KEY
         backend.API_KEY = "test-key"
@@ -390,6 +773,64 @@ class BackendTests(unittest.TestCase):
         self.assertIsNone(latest[0]["co2_ppm"])
         self.assertEqual(latest[0]["co2_valid"], 0)
 
+    def test_mqtt_legacy_environment_stores_multi_gas_sensor_fields(self) -> None:
+        payload = {
+            "ts": 1000,
+            "dev": "esp32-a1",
+            "room": "dorm-314",
+            "t": 14.5,
+            "h": 68.3,
+            "rs": 98.3,
+            "aq": 0.47,
+            "mq136_rs": 60.7,
+            "mq136_aq": -1.0,
+            "mq137_rs": 31.5,
+            "mq137_aq": -1.0,
+            "mq2_rs": 146.2,
+            "mq2_aq": -1.0,
+            "rssi": -56,
+        }
+        message = SimpleNamespace(
+            topic="dorm/dorm-314/env",
+            payload=json.dumps(payload).encode("utf-8"),
+        )
+
+        backend.mqtt_message(None, None, message)
+
+        latest = backend.latest("esp32-a1")[0]
+        self.assertEqual(
+            {
+                field: latest[field]
+                for field in (
+                    "mq136_rs",
+                    "mq136_aq",
+                    "mq137_rs",
+                    "mq137_aq",
+                    "mq2_rs",
+                    "mq2_aq",
+                )
+            },
+            {
+                "mq136_rs": 60.7,
+                "mq136_aq": -1.0,
+                "mq137_rs": 31.5,
+                "mq137_aq": -1.0,
+                "mq2_rs": 146.2,
+                "mq2_aq": -1.0,
+            },
+        )
+        page = backend.readings_page(device_id="esp32-a1", limit=1)
+        self.assertEqual(page[0]["mq137_rs"], 31.5)
+        history = TestClient(backend.app).get(
+            "/api/history?device_id=esp32-a1&metric=mq136_aq&from=0&to=2000"
+        )
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(history.json()[0]["value"], -1.0)
+        csv_response = TestClient(backend.app).get("/api/export.csv?from=0&to=2000")
+        self.assertEqual(csv_response.status_code, 200)
+        self.assertIn("mq136_aq", csv_response.text)
+        self.assertIn("-1.0", csv_response.text)
+
     def test_readings_page_returns_multiple_rows_with_rs_values(self) -> None:
         for timestamp, rs in ((1000, 15.3), (1005, 14.8), (1010, 14.2)):
             backend.save_reading(
@@ -428,7 +869,17 @@ class BackendTests(unittest.TestCase):
                 columns = {
                     row["name"] for row in db.execute("PRAGMA table_info(reading)")
                 }
-            self.assertIn("rs_kohm", columns)
+            self.assertTrue(
+                {
+                    "rs_kohm",
+                    "mq136_rs",
+                    "mq136_aq",
+                    "mq137_rs",
+                    "mq137_aq",
+                    "mq2_rs",
+                    "mq2_aq",
+                }.issubset(columns)
+            )
         finally:
             backend.DB_PATH = original_path
 

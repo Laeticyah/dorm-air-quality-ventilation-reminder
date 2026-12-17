@@ -30,6 +30,7 @@
     }
 
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     html { scroll-behavior: smooth; }
     body { margin: 0; color: var(--ink); background: var(--paper); font-size: 14px; }
     button, select, input { font: inherit; }
@@ -49,6 +50,8 @@
     button:disabled { opacity: .58; cursor: wait; }
     button.secondary { color: var(--ink); border-color: var(--line); background: #fff; }
     button.secondary:hover { border-color: #9fb6aa; background: #f8fbf8; }
+    button.danger { border-color: #a64a42; background: #a64a42; }
+    button.danger:hover { background: #873a34; }
     button.quiet { color: var(--green); border-color: transparent; background: transparent; }
     button.quiet:hover { background: var(--green-soft); }
     button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible {
@@ -131,6 +134,13 @@
     .notice.show { display: flex; }
     .notice.error { border-color: #e4aaa3; color: #842e2e; background: var(--red-soft); }
     .notice strong { display: block; }
+    .severity-banner {
+      display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 12px 14px;
+      border: 1px solid #d9b064; border-radius: 10px; color: #683b0a; background: #fff2d7;
+      font-weight: 650; line-height: 1.5;
+    }
+    .severity-banner.l2 { border-color: #de9b55; color: #6f3507; background: #ffe7cf; }
+    .severity-banner.l3 { border-color: #d77a70; color: #6f1e1e; background: #fde1dc; }
 
     .hero {
       display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(230px, .65fr);
@@ -151,13 +161,15 @@
       border: 1px solid #597369; border-radius: 999px; color: #dcebe1; background: #21483d;
       font-size: 12px; font-weight: 750;
     }
+    .state-chip.notice { color: #ffe9bf; border-color: #937332; background: #5a481f; }
     .state-chip.warn { color: #ffe2b7; border-color: #8b672f; background: #554323; }
     .state-chip.bad { color: #ffd1c9; border-color: #8a4c45; background: #512e2b; }
     .state-chip .dot { background: #8bd19e; }
+    .state-chip.notice .dot { background: #e7c46c; }
     .state-chip.warn .dot { background: #edb45f; }
     .state-chip.bad .dot { background: #ff8e7a; }
 
-    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
     .metric-card { min-height: 142px; padding: 17px; }
     .metric-top { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 12px; font-weight: 700; }
     .metric-symbol { color: #82948a; font-size: 15px; }
@@ -173,6 +185,10 @@
     .chart-controls select { min-width: 115px; min-height: 36px; font-size: 12px; }
     .chart-wrap { position: relative; min-height: 250px; margin-top: 14px; }
     canvas { display: block; width: 100%; height: 250px; }
+    .chart-legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 12px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 7px; }
+    .legend-swatch { width: 18px; height: 3px; border-radius: 99px; background: var(--green); }
+    .legend-swatch.humidity { background: var(--blue); }
     .chart-empty {
       position: absolute; inset: 0; display: grid; place-items: center; padding: 20px;
       color: var(--muted); text-align: center; pointer-events: none;
@@ -187,6 +203,7 @@
 
     .table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
     table { width: 100%; border-collapse: collapse; min-width: 650px; }
+    .scroll-table table { min-width: 920px; }
     th, td { padding: 11px 13px; border-bottom: 1px solid #edf1ed; text-align: left; white-space: nowrap; }
     th { color: #61736b; background: #f6f8f5; font-size: 11px; font-weight: 750; }
     td { color: #30423b; font-size: 12px; }
@@ -195,12 +212,15 @@
     .scroll-table { max-height: 360px; overflow: auto; }
     .scroll-table thead th { position: sticky; z-index: 1; top: 0; }
     .pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 999px; color: var(--green); background: var(--green-soft); font-size: 11px; font-weight: 700; }
+    .pill.notice { color: #7b5a16; background: #fff5dd; }
     .pill.warn { color: var(--amber); background: var(--amber-soft); }
     .pill.bad { color: var(--red); background: var(--red-soft); }
     .empty { padding: 26px 16px; color: var(--muted); text-align: center; line-height: 1.6; }
     .alarm-list { display: grid; gap: 9px; }
     .alarm-item { display: grid; grid-template-columns: 7px minmax(0, 1fr) auto; align-items: start; gap: 11px; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
     .alarm-mark { width: 7px; height: 100%; min-height: 38px; border-radius: 99px; background: #d3923d; }
+    .alarm-mark.notice { background: #d9ad52; }
+    .alarm-mark.warn { background: #d3923d; }
     .alarm-mark.high { background: #bf584d; }
     .alarm-title { font-weight: 750; }
     .alarm-copy { margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.5; }
@@ -209,7 +229,8 @@
     .device-status { display: inline-flex; align-items: center; gap: 6px; }
     .device-status::before { width: 7px; height: 7px; border-radius: 50%; background: #3c9870; content: ""; }
     .device-status.offline::before { background: #bb594e; }
-    .settings-grid { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)) auto; align-items: end; gap: 10px; }
+    .settings-grid { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) auto; align-items: end; gap: 10px; }
+    .threshold-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, minmax(90px, 1fr)); gap: 10px; }
     .settings-grid input, .settings-grid select { width: 100%; }
     .helper { margin: 11px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
     .toast {
@@ -220,6 +241,16 @@
     }
     .toast.show { opacity: 1; transform: translateY(0); }
     .toast.error { border-color: #8a4440; background: #702f2f; }
+    .overlay {
+      position: fixed; z-index: 30; inset: 0; display: grid; place-items: center; padding: 20px;
+      background: rgb(62 10 10 / .76); backdrop-filter: blur(4px);
+    }
+    .dialog {
+      width: min(460px, 100%); padding: 26px; border: 1px solid #e4aaa3; border-radius: 14px;
+      color: #5a1b1b; background: #fff7f5; box-shadow: 0 24px 70px rgb(0 0 0 / 30%);
+    }
+    .dialog h3 { margin: 0 0 10px; font-size: 22px; }
+    .dialog p { margin: 0 0 18px; color: #7c3530; line-height: 1.65; }
     .visually-hidden {
       position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
       clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
@@ -231,6 +262,7 @@
       .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .grid-two { grid-template-columns: 1fr; }
       .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .threshold-fields { grid-template-columns: repeat(3, minmax(90px, 1fr)); }
     }
     @media (max-width: 720px) {
       .shell { display: block; }
@@ -259,6 +291,7 @@
       .metric-value { margin-top: 14px; font-size: 27px; }
       .panel { padding: 14px; }
       .settings-grid { grid-template-columns: 1fr 1fr; }
+      .threshold-fields { grid-template-columns: 1fr 1fr; }
       .settings-grid button { grid-column: 1 / -1; }
       .alarm-item { grid-template-columns: 6px minmax(0, 1fr); }
       .alarm-actions { grid-column: 2; }
@@ -297,7 +330,7 @@
       </nav>
       <div class="sidebar-note">
         <strong>数据说明</strong>
-        MQ-135空气指数用于观察变化趋势，不等同于CO₂浓度或健康诊断。
+        MQ-135空气指数用于观察变化趋势，不作为气体浓度单位或健康诊断。
       </div>
     </aside>
 
@@ -312,12 +345,15 @@
           <label for="deviceSelect" class="visually-hidden">选择设备</label>
           <select id="deviceSelect" aria-label="选择设备"><option value="">等待设备</option></select>
           <button id="refreshButton" class="secondary" type="button">刷新数据</button>
+          <button id="apiKeyButton" class="secondary" type="button" hidden>设置 API 密钥</button>
+          <button id="soundButton" class="secondary" type="button">开启提醒声音</button>
           <button id="notificationButton" class="secondary" type="button">开启浏览器提醒</button>
           <button id="exportButton" type="button">导出 CSV</button>
         </div>
       </div>
 
       <div id="dataNotice" class="notice" role="status" aria-live="polite"></div>
+      <div id="severityBanner" class="severity-banner" role="status" aria-live="polite" hidden></div>
       <div id="errorNotice" class="notice error" role="alert"></div>
 
       <section class="hero" aria-labelledby="roomTitle">
@@ -336,11 +372,6 @@
       </section>
 
       <section class="metrics" aria-label="当前环境指标">
-        <article class="surface metric-card accent">
-          <div class="metric-top"><span>二氧化碳</span><span class="metric-symbol" aria-hidden="true">CO₂</span></div>
-          <div id="co2Value" class="metric-value">--<span class="metric-unit">ppm</span></div>
-          <div id="co2Hint" class="metric-foot">未读取</div>
-        </article>
         <article class="surface metric-card">
           <div class="metric-top"><span>室内温度</span><span class="metric-symbol" aria-hidden="true">°</span></div>
           <div id="tempValue" class="metric-value">--<span class="metric-unit">°C</span></div>
@@ -354,9 +385,25 @@
         <article class="surface metric-card warning">
           <div class="metric-top"><span>空气指数</span><span class="metric-symbol" aria-hidden="true">AQ</span></div>
           <div id="aqValue" class="metric-value">--<span class="metric-unit">相对值</span></div>
-          <div id="aqHint" class="metric-foot">MQ-135趋势指标，不是CO₂ ppm</div>
+          <div id="aqHint" class="metric-foot">MQ-135相对空气指数</div>
+        </article>
+        <article class="surface metric-card warning">
+          <div class="metric-top"><span>硫化氢趋势</span><span class="metric-symbol">MQ-136</span></div>
+          <div id="mq136Value" class="metric-value">--</div>
+          <div id="mq136Hint" class="metric-foot">相对指数 · 气味参考：尿味</div>
+        </article>
+        <article class="surface metric-card warning">
+          <div class="metric-top"><span>氨气趋势</span><span class="metric-symbol">MQ-137</span></div>
+          <div id="mq137Value" class="metric-value">--</div>
+          <div id="mq137Hint" class="metric-foot">相对指数 · 气味参考：下水道味</div>
+        </article>
+        <article class="surface metric-card warning">
+          <div class="metric-top"><span>烟雾趋势</span><span class="metric-symbol">MQ-2</span></div>
+          <div id="mq2Value" class="metric-value">--</div>
+          <div id="mq2Hint" class="metric-foot">相对指数 · 不替代消防报警器</div>
         </article>
       </section>
+      <p class="helper">气体传感器指数仅供趋势参考，不是 ppm 浓度或安全报警；气味关联为定性提示。固件上报 -1 时显示为无有效指数。</p>
 
       <section class="section grid-two" id="history" aria-label="趋势与采样摘要">
         <article class="surface panel">
@@ -365,7 +412,10 @@
             <div class="chart-controls">
               <label for="metricSelect" class="visually-hidden">趋势指标</label>
               <select id="metricSelect" aria-label="趋势指标">
-                <option value="aq_index">空气指数</option><option value="co2_ppm">CO₂浓度</option>
+                <option value="aq_index">空气指数</option>
+                <option value="mq136_aq">硫化氢（MQ-136）</option>
+                <option value="mq137_aq">氨气（MQ-137）</option>
+                <option value="mq2_aq">烟雾（MQ-2）</option>
                 <option value="temp">温度</option><option value="humi">湿度</option>
               </select>
               <label for="rangeSelect" class="visually-hidden">趋势时间范围</label>
@@ -389,15 +439,38 @@
         </article>
       </section>
 
+      <section class="section" aria-labelledby="tempHumiTitle">
+        <article class="surface panel">
+          <div class="section-head">
+            <div>
+              <h3 id="tempHumiTitle">温湿度变化</h3>
+              <p id="tempHumiSubtitle">温度与相对湿度 · 时间范围与上方趋势图同步</p>
+            </div>
+            <div class="chart-legend" aria-label="图例">
+              <span class="legend-item"><span class="legend-swatch" aria-hidden="true"></span>温度（°C）</span>
+              <span class="legend-item"><span class="legend-swatch humidity" aria-hidden="true"></span>湿度（%RH）</span>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="tempHumiChart" role="img" aria-label="温度和相对湿度变化图"></canvas>
+            <div id="tempHumiEmpty" class="chart-empty">等待历史数据</div>
+          </div>
+          <p id="tempHumiSummary" class="chart-summary" aria-live="polite"></p>
+        </article>
+      </section>
+
       <section class="section" aria-labelledby="readingsTitle">
         <div class="section-head">
-          <div><h3 id="readingsTitle">最近采样</h3><p>保留滚动位置，每 10 秒自动刷新</p></div>
-          <span id="readingCount" class="pill">0 条</span>
+          <div><h3 id="readingsTitle">最近采样</h3><p>保留滚动位置，每 5 秒自动刷新</p></div>
+          <div class="chart-controls">
+            <span id="readingCount" class="pill">0 条</span>
+            <button id="clearDataButton" class="danger" type="button" disabled>清除当前设备数据</button>
+          </div>
         </div>
         <div class="surface scroll-table">
           <table>
-            <thead><tr><th>采样时间</th><th>设备 / 房间</th><th>温度</th><th>湿度</th><th>Rs</th><th>空气指数</th><th>CO₂</th><th>设备状态</th></tr></thead>
-            <tbody id="readingRows"><tr><td colspan="8" class="empty">等待设备上报</td></tr></tbody>
+            <thead><tr><th>采样时间</th><th>设备 / 房间</th><th>温度</th><th>湿度</th><th>Rs</th><th>空气指数</th><th>H₂S 指数</th><th>氨气指数</th><th>烟雾指数</th><th>设备状态</th></tr></thead>
+            <tbody id="readingRows"><tr><td colspan="10" class="empty">等待设备上报</td></tr></tbody>
           </table>
         </div>
       </section>
@@ -425,34 +498,65 @@
         <form id="thresholdForm" class="surface panel">
           <div class="settings-grid">
             <div class="field"><label for="thresholdMetric">监测指标</label>
-              <select id="thresholdMetric"><option value="aq_index">空气指数</option><option value="co2_ppm">CO₂</option><option value="temp">温度</option><option value="humi">湿度</option></select>
+              <select id="thresholdMetric"><option value="aq_index">空气指数</option><option value="temp">温度</option><option value="humi">湿度</option></select>
             </div>
-            <div class="field"><label for="warnInput">关注上限</label><input id="warnInput" type="number" step="any" inputmode="decimal" placeholder="未设置"></div>
-            <div class="field"><label for="alertInput">提醒上限</label><input id="alertInput" type="number" step="any" inputmode="decimal" placeholder="未设置"></div>
             <div class="field"><label for="deviceReadonly">应用到设备</label><input id="deviceReadonly" type="text" readonly value="请选择设备"></div>
             <button type="submit">保存阈值</button>
+            <div class="threshold-fields" aria-label="三级阈值">
+              <div class="field low-field"><label for="noticeLoInput">L1 关注下限</label><input id="noticeLoInput" type="number" step="any" inputmode="decimal" placeholder="不设"></div>
+              <div class="field"><label for="noticeHiInput">L1 关注上限</label><input id="noticeHiInput" type="number" step="any" inputmode="decimal" placeholder="不设"></div>
+              <div class="field low-field"><label for="warnLoInput">L2 警告下限</label><input id="warnLoInput" type="number" step="any" inputmode="decimal" placeholder="不设"></div>
+              <div class="field"><label for="warnHiInput">L2 警告上限</label><input id="warnHiInput" type="number" step="any" inputmode="decimal" placeholder="不设"></div>
+              <div class="field low-field"><label for="alertLoInput">L3 严重下限</label><input id="alertLoInput" type="number" step="any" inputmode="decimal" placeholder="不设"></div>
+              <div class="field"><label for="alertHiInput">L3 严重上限</label><input id="alertHiInput" type="number" step="any" inputmode="decimal" placeholder="不设"></div>
+            </div>
           </div>
-          <p class="helper">阈值仅影响后端告警判定。MQ-135 空气指数是相对趋势值，不应解释为 CO₂ 浓度；没有 NDIR 传感器时，CO₂读数会显示“未安装”。</p>
+          <p class="helper">三档阈值分别对应关注（L1）、警告（L2）、严重（L3）；加性规则：连续 3 个采样点进入某档才触发，恢复带 5% 回差，同指标同等级 5 分钟静默。下限仅对温度和湿度开放。MQ-135 空气指数是相对趋势值，不是气体浓度；请结合宿舍基线与现场情况校准。</p>
         </form>
       </section>
 
       <footer>
-        本页面每 10 秒向本系统 API 读取数据。浏览器提醒只在当前浏览器支持、已授权且页面仍在运行时有效，不等同于微信推送。
+        本页面每 5 秒向本系统 API 读取数据。浏览器通知需要 HTTPS 或 localhost 且页面保持打开；提醒声音需要先点击开启并保持页面打开，不等同于微信推送。
         空气指数用于辅助观察，不构成健康诊断。
       </footer>
     </main>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="criticalOverlay" class="overlay" hidden>
+    <section class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="criticalTitle" aria-describedby="criticalCopy">
+      <h3 id="criticalTitle">L3 严重提醒</h3>
+      <p id="criticalCopy"></p>
+      <button id="criticalAck" type="button">知道了</button>
+    </section>
+  </div>
   <script>
     const API_BASE = `${location.protocol}//${location.host}`;
     const STALE_AFTER_SECONDS = 90;
-    const POLL_INTERVAL_MS = 10000;
+    const POLL_INTERVAL_MS = 5000;
+    const LEVEL_RANK = { L1: 1, L2: 2, L3: 3 };
+    const LEVEL_CLASS = { L1: "notice", L2: "warn", L3: "bad" };
+    const METRIC_LABEL = {
+      temp: "温度", humi: "湿度", aq_index: "空气指数", sensor: "传感器"
+    };
+    const DEFAULT_THRESHOLDS = {
+      aq_index: { notice_lo: null, notice_hi: 1, warn_lo: null, warn_hi: 1.5, alert_lo: null, alert_hi: 2.5 },
+      temp: { notice_lo: 20, notice_hi: 26, warn_lo: 16, warn_hi: 30, alert_lo: 8, alert_hi: 36 },
+      humi: { notice_lo: 40, notice_hi: 60, warn_lo: 30, warn_hi: 75, alert_lo: null, alert_hi: null }
+    };
+    const gasSensors = [
+      { key: "mq136", label: "硫化氢", odor: "尿味" },
+      { key: "mq137", label: "氨气", odor: "下水道味" },
+      { key: "mq2", label: "烟雾", odor: "" }
+    ];
+    const gasIndexMetrics = new Set(gasSensors.map(sensor => `${sensor.key}_aq`));
     const $ = id => document.getElementById(id);
     const state = {
       devices: [], latest: [], alarms: [], readings: [], selectedId: "",
       firstAlarmLoad: true, knownAlarmIds: new Set(), refreshing: false,
-      thresholds: [], chartPoints: [], toastTimer: null
+      thresholds: [], chartPoints: [], tempHumiPoints: { temp: [], humi: [] }, toastTimer: null,
+      apiKeyEnabled: false
     };
+    let alarmAudioContext = null;
     const escapeHtml = value => String(value ?? "—").replace(/[&<>"']/g, char => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     })[char]);
@@ -461,6 +565,9 @@
       return value === null || value === undefined || value === "" || !Number.isFinite(parsed)
         ? "—" : parsed.toFixed(digits);
     };
+    const validGasIndex = value => value !== null && value !== undefined &&
+      Number.isFinite(Number(value)) && Number(value) >= 0;
+    const gasIndexText = value => validGasIndex(value) ? number(value, 2) : "—";
     const timeLabel = seconds => {
       const value = Number(seconds);
       return Number.isFinite(value) && value > 0
@@ -474,13 +581,34 @@
       if (age < 86400) return `${Math.floor(age / 3600)} 小时前`;
       return `${Math.floor(age / 86400)} 天前`;
     };
+    function apiHeaders(extra = {}) {
+      const headers = { ...extra };
+      const apiKey = sessionStorage.getItem("air-api-key");
+      if (apiKey) headers["X-API-Key"] = apiKey;
+      return headers;
+    }
+    function apiErrorText(response, body) {
+      try {
+        const parsed = JSON.parse(body);
+        return parsed.detail || body;
+      } catch (_) {
+        return body;
+      }
+    }
     async function api(path, options = {}) {
       const response = await fetch(`${API_BASE}${path}`, {
         ...options,
-        headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers }
+        headers: apiHeaders({
+          ...(options.body ? { "Content-Type": "application/json" } : {}),
+          ...options.headers
+        })
       });
       if (!response.ok) {
-        const detail = await response.text();
+        const detail = apiErrorText(response, await response.text());
+        if (response.status === 401) {
+          $("apiKeyButton").hidden = false;
+          throw new Error("后端已启用 API 密钥，请点击“设置 API 密钥”后重试。");
+        }
         throw new Error(detail || `请求失败（${response.status}）`);
       }
       return response.json();
@@ -506,24 +634,66 @@
     function badge(text, variant = "") {
       return `<span class="pill ${variant}">${escapeHtml(text)}</span>`;
     }
+    function activeLevelMap(reading) {
+      const levels = {};
+      for (const [metric, level] of Object.entries(reading?.levels || {})) {
+        if (LEVEL_RANK[level] && METRIC_LABEL[metric]) levels[metric] = level;
+      }
+      for (const alarm of state.alarms) {
+        if (alarm.device_id !== reading?.device_id || alarm.recovered) continue;
+        if (alarm.metric === "device" || !METRIC_LABEL[alarm.metric] || !LEVEL_RANK[alarm.level]) continue;
+        if ((LEVEL_RANK[alarm.level] || 0) > (LEVEL_RANK[levels[alarm.metric]] || 0)) {
+          levels[alarm.metric] = alarm.level;
+        }
+      }
+      return levels;
+    }
+    function highestLevel(levels) {
+      return Object.values(levels).reduce(
+        (highest, level) => LEVEL_RANK[level] > (LEVEL_RANK[highest] || 0) ? level : highest,
+        ""
+      );
+    }
     function airAssessment(reading, device) {
-      if (!reading) return { text: "等待采样", variant: "", copy: "设备上线并上报后，这里会给出当前读数。" };
+      if (!reading) return { text: "等待采样", variant: "", level: "", metrics: [], copy: "设备上线并上报后，这里会给出当前读数。" };
       const age = Math.floor(Date.now() / 1000 - Number(reading.ts));
       if (!Number.isFinite(age) || age > STALE_AFTER_SECONDS || (device && !device.online)) {
-        return { text: "数据已过期", variant: "warn", copy: `设备最近一次上报于 ${ageLabel(reading.ts)}，当前数值不能代表实时状态。` };
+        return { text: "数据已过期", variant: "warn", level: "", metrics: [], copy: `设备最近一次上报于 ${ageLabel(reading.ts)}，当前数值不能代表实时状态。` };
       }
-      const co2 = reading.co2_valid && reading.co2_ppm !== null ? Number(reading.co2_ppm) : null;
-      if (co2 !== null && Number.isFinite(co2) && co2 >= 1800) {
-        return { text: "CO₂偏高", variant: "bad", copy: "建议平静地开窗通风一段时间，再观察数值变化。" };
+      const levels = activeLevelMap(reading);
+      if (levels.sensor) {
+        return {
+          text: "传感器异常", variant: "bad", level: "L2", metrics: ["传感器"],
+          copy: "传感器连续读数失败，请检查接线和探头；此时不依据环境数值给出通风结论。"
+        };
       }
-      if (co2 !== null && Number.isFinite(co2) && co2 >= 1000) {
-        return { text: "可考虑通风", variant: "warn", copy: "CO₂持续偏高时，可适当开窗通风并观察回落。" };
+      const level = highestLevel(levels);
+      const metrics = Object.keys(levels)
+        .filter(metric => !level || LEVEL_RANK[levels[metric]] === LEVEL_RANK[level])
+        .map(metric => METRIC_LABEL[metric]);
+      const metricText = metrics.length ? `${metrics.join("、")}持续` : "指标";
+      if (level === "L3") {
+        return { text: "L3 严重", variant: "bad", level, metrics, copy: `${metricText}达到严重档，请立即开窗通风并检查环境与设备；必要时采取安全措施。` };
       }
-      const aq = Number(reading.aq_index);
-      if (Number.isFinite(aq) && aq >= 2.5) {
-        return { text: "空气指数较高", variant: "warn", copy: "MQ-135相对指数偏高，请结合异味、活动情况和后续趋势判断。" };
+      if (level === "L2") {
+        return { text: "L2 警告", variant: "warn", level, metrics, copy: `${metricText}达到警告档，建议立即通风并观察后续趋势。` };
       }
-      return { text: "状态平稳", variant: "", copy: "当前有效读数没有触发提醒阈值，保持正常通风习惯即可。" };
+      if (level === "L1") {
+        return { text: "L1 关注", variant: "notice", level, metrics, copy: `${metricText}偏离舒适区，可按需短时通风，系统会继续观察。` };
+      }
+      return { text: "状态平稳", variant: "", level: "", metrics: [], copy: "当前有效读数没有触发提醒阈值，保持正常通风习惯即可。" };
+    }
+    function renderSeverity(reading, device, assessment) {
+      const banner = $("severityBanner");
+      if (!reading || !assessment.level || assessment.text === "数据已过期") {
+        banner.hidden = true;
+        banner.textContent = "";
+        return;
+      }
+      const severityClass = assessment.variant === "bad" ? "l3" : assessment.level.toLowerCase();
+      banner.hidden = false;
+      banner.className = `severity-banner ${severityClass}`;
+      banner.textContent = `${assessment.text}：${assessment.copy}`;
     }
     function renderDevicePicker() {
       const select = $("deviceSelect");
@@ -536,6 +706,7 @@
         ? previous : (newestReading?.device_id || state.devices[0]?.device_id || "");
       select.value = state.selectedId;
       $("deviceReadonly").value = state.selectedId || "请选择设备";
+      $("clearDataButton").disabled = !state.selectedId;
     }
     function renderHero(reading, device) {
       const chip = $("airState");
@@ -546,6 +717,7 @@
       chip.className = `state-chip ${assessment.variant}`;
       chip.innerHTML = `<span class="dot" aria-hidden="true"></span><span>${escapeHtml(assessment.text)}</span>`;
       $("lastSample").textContent = reading ? `${timeLabel(reading.ts)}（${ageLabel(reading.ts)}）` : "暂无数据";
+      renderSeverity(reading, device, assessment);
       const notice = $("dataNotice");
       if (reading && assessment.text === "数据已过期") {
         setNotice(notice, `设备 ${reading.device_id} 的采样已超过 90 秒（${ageLabel(reading.ts)}）；MQTT连接正常不代表设备仍在上报。`);
@@ -554,16 +726,20 @@
       }
     }
     function renderMetrics(reading) {
-      $("co2Value").innerHTML = reading?.co2_valid && reading.co2_ppm !== null
-        ? `${escapeHtml(number(reading.co2_ppm, 0))}<span class="metric-unit">ppm</span>`
-        : `未安装<span class="metric-unit">CO₂传感器</span>`;
-      $("co2Hint").textContent = reading?.co2_valid && reading.co2_ppm !== null
-        ? "NDIR读数 · 按趋势观察" : "当前设备没有有效CO₂读数";
       $("tempValue").innerHTML = `${escapeHtml(number(reading?.temp))}<span class="metric-unit">°C</span>`;
       $("humiValue").innerHTML = `${escapeHtml(number(reading?.humi))}<span class="metric-unit">%RH</span>`;
       $("aqValue").innerHTML = `${escapeHtml(number(reading?.aq_index, 2))}<span class="metric-unit">相对值</span>`;
       $("aqHint").textContent = reading?.rs_kohm === null || reading?.rs_kohm === undefined
-        ? "MQ-135指数 · 非CO₂ ppm" : `MQ-135趋势指标 · Rs ${number(reading.rs_kohm, 2)} kΩ`;
+        ? "MQ-135相对空气指数" : `MQ-135趋势指标 · Rs ${number(reading.rs_kohm, 2)} kΩ`;
+      for (const sensor of gasSensors) {
+        const index = reading?.[`${sensor.key}_aq`];
+        const rs = reading?.[`${sensor.key}_rs`];
+        $(`${sensor.key}Value`).textContent = !reading
+          ? "暂无数据" : validGasIndex(index) ? number(index, 2) : "无有效指数";
+        const rsLabel = rs === null || rs === undefined ? "Rs 暂无数据" : `Rs ${number(rs, 2)} kΩ`;
+        const qualifier = sensor.odor ? ` · 气味参考：${sensor.odor}` : " · 相对指数参考";
+        $(`${sensor.key}Hint`).textContent = `${rsLabel}${qualifier}`;
+      }
     }
     function renderSummary(reading, device) {
       if (!reading) {
@@ -574,6 +750,11 @@
         ["设备连接", device?.online ? "在线" : "离线", device?.online ? "最近 90 秒内有上报" : "设备可能断网或停止上报"],
         ["传感器状态", reading.sensor_status || reading.flag || "未知", "来自设备上报"],
         ["MQ-135 Rs", reading.rs_kohm, "kΩ · 用于推算相对空气指数"],
+        ...gasSensors.map(sensor => [
+          `${sensor.label}（${sensor.key.toUpperCase()}）`,
+          gasIndexText(reading[`${sensor.key}_aq`]),
+          sensor.odor ? `相对指数 · 气味参考：${sensor.odor}` : "相对指数 · 非消防报警"
+        ]),
         ["Wi-Fi 信号", reading.rssi, "dBm · 信号强弱参考"]
       ];
       $("readingSummary").innerHTML = rows.map(([label, value, note]) =>
@@ -592,10 +773,10 @@
           <td>${escapeHtml(row.device_name || row.device_id)} / ${escapeHtml(row.room)}</td>
           <td>${escapeHtml(number(row.temp))} °C</td><td>${escapeHtml(number(row.humi))} %</td>
           <td>${escapeHtml(number(row.rs_kohm, 2))} kΩ</td><td>${escapeHtml(number(row.aq_index, 2))}</td>
-          <td>${row.co2_valid && row.co2_ppm !== null ? `${escapeHtml(number(row.co2_ppm, 0))} ppm` : "—"}</td>
+          ${gasSensors.map(sensor => `<td title="${validGasIndex(row[`${sensor.key}_aq`]) ? "" : "无有效指数"}">${escapeHtml(gasIndexText(row[`${sensor.key}_aq`]))}</td>`).join("")}
           <td>${badge(bad ? row.sensor_status || row.flag : "正常", bad ? "warn" : "")}</td>
         </tr>`;
-      }).join("") : '<tr><td colspan="8" class="empty">当前没有采样记录。检查设备供电、Wi-Fi和MQTT主题。</td></tr>';
+      }).join("") : '<tr><td colspan="10" class="empty">当前没有采样记录。检查设备供电、Wi-Fi和MQTT主题。</td></tr>';
       wrap.scrollTop = previousTop;
     }
     function renderDevices(rows) {
@@ -605,6 +786,51 @@
         <td>${escapeHtml(timeLabel(device.last_seen))}</td></tr>`).join("")
         : '<tr><td colspan="4" class="empty">还没有登记设备。</td></tr>';
     }
+    function alarmMetricLabel(metric) {
+      if (metric === "device") return "设备状态";
+      if (metric === "aq_raw") return "原始空气读数";
+      if (metric === "lux") return "光照";
+      return METRIC_LABEL[metric] || metric;
+    }
+    function alarmDetail(alarm) {
+      const value = alarm.value === null || alarm.value === undefined ? "" : `，当前值 ${number(alarm.value, 2)}`;
+      return `${alarmMetricLabel(alarm.metric)}${value}`;
+    }
+    function showCriticalAlert(alarm) {
+      $("criticalTitle").textContent = `L3 严重提醒 · ${alarmMetricLabel(alarm.metric)}`;
+      $("criticalCopy").textContent = `设备 ${alarm.device_id}${alarm.room ? `（${alarm.room}）` : ""} 的${alarmDetail(alarm)}达到严重档。请立即开窗通风并检查现场与设备；必要时采取安全措施。`;
+      $("criticalOverlay").hidden = false;
+      $("criticalAck").focus();
+    }
+    function getAlarmAudioContext() {
+      if (!("AudioContext" in window)) return null;
+      if (!alarmAudioContext) alarmAudioContext = new AudioContext();
+      return alarmAudioContext;
+    }
+    function playAlarmTone(level) {
+      if (localStorage.getItem("air-alarm-sound") !== "on") return;
+      const context = getAlarmAudioContext();
+      if (!context) return;
+      context.resume().catch(() => {});
+      const patterns = {
+        L1: [[0, 0.12]],
+        L2: [[0, 0.12], [0.22, 0.12], [0.44, 0.12]],
+        L3: [[0, 0.8], [1.1, 0.8]]
+      };
+      for (const [offset, duration] of patterns[level] || patterns.L1) {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.value = level === "L3" ? 880 : level === "L2" ? 660 : 520;
+        gain.gain.setValueAtTime(0, context.currentTime + offset);
+        gain.gain.linearRampToValueAtTime(0.07, context.currentTime + offset + 0.015);
+        gain.gain.setValueAtTime(0.07, context.currentTime + offset + duration - 0.02);
+        gain.gain.linearRampToValueAtTime(0, context.currentTime + offset + duration);
+        oscillator.connect(gain).connect(context.destination);
+        oscillator.start(context.currentTime + offset);
+        oscillator.stop(context.currentTime + offset + duration + 0.02);
+      }
+    }
     function notifyNewAlarms(alarms) {
       const incoming = alarms.filter(alarm => !state.knownAlarmIds.has(alarm.id));
       if (state.firstAlarmLoad) {
@@ -612,11 +838,13 @@
         state.knownAlarmIds = new Set(alarms.map(alarm => alarm.id));
         return;
       }
+      const fresh = [];
       for (const alarm of incoming) {
         state.knownAlarmIds.add(alarm.id);
         if (alarm.acked || alarm.recovered) continue;
+        fresh.push(alarm);
         const title = `环境提醒 · ${alarm.device_id}`;
-        const detail = `${alarm.metric} 达到 ${alarm.value}（${alarm.level}）`;
+        const detail = `${alarmDetail(alarm)}（${alarm.level}）`;
         showToast(detail);
         if (localStorage.getItem("air-browser-notifications") === "on" &&
             "Notification" in window && Notification.permission === "granted") {
@@ -624,18 +852,29 @@
           notice.onclick = () => { window.focus(); location.hash = "#alerts"; notice.close(); };
         }
       }
+      if (fresh.length) {
+        const highest = fresh.reduce((best, alarm) =>
+          LEVEL_RANK[alarm.level] > (LEVEL_RANK[best.level] || 0) ? alarm : best
+        );
+        playAlarmTone(highest.level);
+        const critical = fresh.find(alarm => alarm.level === "L3");
+        if (critical) showCriticalAlert(critical);
+      }
     }
     function renderAlarms(rows) {
-      notifyNewAlarms(rows);
-      const pending = rows.filter(alarm => !alarm.acked && !alarm.recovered).length;
+      const visibleMetrics = new Set(["device", "sensor", "temp", "humi", "aq_index", "aq_raw", "lux"]);
+      const visibleRows = rows.filter(alarm => visibleMetrics.has(alarm.metric));
+      notifyNewAlarms(visibleRows);
+      const pending = visibleRows.filter(alarm => !alarm.acked && !alarm.recovered).length;
       $("alarmCount").textContent = `${pending} 条待确认`;
-      $("alarmList").innerHTML = rows.length ? rows.map(alarm => {
-        const high = alarm.level === "L3";
+      $("alarmList").innerHTML = visibleRows.length ? visibleRows.map(alarm => {
+        const levelClass = LEVEL_CLASS[alarm.level] || "warn";
+        const markClass = alarm.level === "L3" ? "high" : levelClass === "warn" ? "warn" : "notice";
         const status = alarm.recovered ? "已恢复" : alarm.acked ? "已确认" : "待确认";
-        const metricName = { aq_index: "空气指数", co2_ppm: "CO₂", temp: "温度", humi: "湿度" }[alarm.metric] || alarm.metric;
+        const metricName = alarmMetricLabel(alarm.metric);
         return `<article class="alarm-item">
-          <span class="alarm-mark ${high ? "high" : ""}" aria-hidden="true"></span>
-          <div><div class="alarm-title">${escapeHtml(metricName)} · ${escapeHtml(alarm.device_id)} ${badge(alarm.level, high ? "bad" : "warn")}</div>
+          <span class="alarm-mark ${markClass}" aria-hidden="true"></span>
+          <div><div class="alarm-title">${escapeHtml(metricName)} · ${escapeHtml(alarm.device_id)} ${badge(alarm.level, levelClass)}</div>
           <div class="alarm-copy">${escapeHtml(alarm.room || "")} · ${escapeHtml(number(alarm.value, 2))} · ${escapeHtml(timeLabel(alarm.ts))} · ${status}</div></div>
           <div class="alarm-actions">${!alarm.acked && !alarm.recovered ? `<button class="secondary" type="button" data-ack="${Number(alarm.id)}" aria-label="确认 ${escapeHtml(metricName)} 告警">确认</button>` : ""}</div>
         </article>`;
@@ -643,6 +882,13 @@
       $("alarmList").querySelectorAll("[data-ack]").forEach(button => {
         button.addEventListener("click", () => acknowledgeAlarm(button.dataset.ack, button));
       });
+    }
+    function thinPoints(points, maxPoints = 500) {
+      if (points.length <= maxPoints) return points;
+      const stride = Math.ceil(points.length / maxPoints);
+      const thinned = points.filter((_, index) => index % stride === 0);
+      if (thinned.at(-1) !== points.at(-1)) thinned.push(points.at(-1));
+      return thinned;
     }
     function drawChart(points) {
       const canvas = $("trendChart");
@@ -655,10 +901,19 @@
       canvas.height = height * ratio;
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       context.clearRect(0, 0, width, height);
-      const valid = points.filter(point => point.value !== null && Number.isFinite(Number(point.value)));
-      $("chartEmpty").style.display = valid.length ? "none" : "grid";
       const metric = $("metricSelect").value;
-      const labels = { aq_index: "空气指数（相对值）", co2_ppm: "CO₂（ppm）", temp: "温度（°C）", humi: "湿度（%RH）" };
+      const valid = points.filter(point => point.value !== null && Number.isFinite(Number(point.value)) &&
+        (!gasIndexMetrics.has(metric) || validGasIndex(point.value)));
+      const drawPoints = thinPoints(valid);
+      $("chartEmpty").style.display = valid.length ? "none" : "grid";
+      const labels = {
+        aq_index: "空气指数（相对值）",
+        mq136_aq: "硫化氢（MQ-136 相对指数）",
+        mq137_aq: "氨气（MQ-137 相对指数）",
+        mq2_aq: "烟雾（MQ-2 相对指数）",
+        temp: "温度（°C）",
+        humi: "湿度（%RH）"
+      };
       $("chartSubtitle").textContent = `${labels[metric]} · ${valid.length} 个采样点`;
       canvas.setAttribute("aria-label", valid.length
         ? `${labels[metric]}趋势图，共${valid.length}个采样点，最新值${number(valid.at(-1).value, 2)}`
@@ -674,17 +929,20 @@
       const plotWidth = width - pad.left - pad.right, plotHeight = height - pad.top - pad.bottom;
       context.font = "11px Segoe UI, sans-serif";
       context.textAlign = "right";
-      for (let index = 0; index < 4; index++) {
-        const y = pad.top + (plotHeight * index / 3);
-        const labelValue = maximum - (maximum - minimum) * index / 3;
+      const relativeIndex = metric === "aq_index" || gasIndexMetrics.has(metric);
+      const tickCount = relativeIndex ? 6 : 4;
+      const tickDigits = relativeIndex ? 2 : 1;
+      for (let index = 0; index < tickCount; index++) {
+        const y = pad.top + (plotHeight * index / (tickCount - 1));
+        const labelValue = maximum - (maximum - minimum) * index / (tickCount - 1);
         context.strokeStyle = "#e7ede8";
         context.beginPath(); context.moveTo(pad.left, y); context.lineTo(width - pad.right, y); context.stroke();
-        context.fillStyle = "#74837c"; context.fillText(number(labelValue, 1), pad.left - 8, y + 4);
+        context.fillStyle = "#74837c"; context.fillText(number(labelValue, tickDigits), pad.left - 8, y + 4);
       }
       context.strokeStyle = "#176b58"; context.lineWidth = 2.5; context.lineJoin = "round"; context.lineCap = "round";
       context.beginPath();
-      valid.forEach((point, index) => {
-        const x = pad.left + index * plotWidth / Math.max(valid.length - 1, 1);
+      drawPoints.forEach((point, index) => {
+        const x = pad.left + index * plotWidth / Math.max(drawPoints.length - 1, 1);
         const y = pad.top + (maximum - Number(point.value)) / (maximum - minimum) * plotHeight;
         if (index === 0) context.moveTo(x, y); else context.lineTo(x, y);
       });
@@ -696,34 +954,228 @@
       context.textAlign = "right";
       context.fillText(lastDate.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }), width - pad.right, height - 7);
     }
+    function drawTemperatureHumidityChart(tempPoints, humiPoints) {
+      const canvas = $("tempHumiChart");
+      const context = canvas.getContext("2d");
+      const rect = canvas.getBoundingClientRect();
+      const ratio = window.devicePixelRatio || 1;
+      const width = Math.max(280, rect.width);
+      const height = 250;
+      canvas.width = width * ratio;
+      canvas.height = height * ratio;
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      context.clearRect(0, 0, width, height);
+
+      const validPoints = points => points
+        .filter(point => point.value !== null && point.value !== undefined &&
+          Number.isFinite(Number(point.value)) && Number.isFinite(Number(point.ts)))
+        .map(point => ({ ts: Number(point.ts), value: Number(point.value) }))
+        .sort((a, b) => a.ts - b.ts);
+      const temperatures = validPoints(tempPoints);
+      const humidities = validPoints(humiPoints);
+      const allPoints = [...temperatures, ...humidities].sort((a, b) => a.ts - b.ts);
+      const hasData = allPoints.length > 0;
+      $("tempHumiEmpty").style.display = hasData ? "none" : "grid";
+      $("tempHumiSubtitle").textContent = hasData
+        ? `温度 ${temperatures.length} 点 · 湿度 ${humidities.length} 点 · 时间范围与上方趋势图同步`
+        : "选择设备后查看温湿度变化";
+
+      const latestSummary = (name, points, unit) => {
+        if (!points.length) return `${name}暂无数据`;
+        const values = points.map(point => point.value);
+        return `${name}最新 ${number(points.at(-1).value)}${unit} · 范围 ${number(Math.min(...values))}–${number(Math.max(...values))}${unit}`;
+      };
+      $("tempHumiSummary").textContent = hasData
+        ? `${latestSummary("温度", temperatures, "°C")}　 ${latestSummary("湿度", humidities, "%RH")}`
+        : "";
+      canvas.setAttribute("aria-label", hasData
+        ? `温湿度变化图，温度${temperatures.length ? `最新${number(temperatures.at(-1).value)}摄氏度` : "暂无数据"}，湿度${humidities.length ? `最新${number(humidities.at(-1).value)}%RH` : "暂无数据"}`
+        : "该时间范围内暂无温湿度历史数据");
+      if (!hasData) return;
+
+      const extent = points => {
+        if (!points.length) return [0, 1];
+        const values = points.map(point => point.value);
+        let minimum = Math.min(...values), maximum = Math.max(...values);
+        const padding = (maximum - minimum) * 0.12 || Math.max(Math.abs(minimum) * 0.05, 0.5);
+        minimum -= padding;
+        maximum += padding;
+        return [minimum, maximum];
+      };
+      const [tempMin, tempMax] = extent(temperatures);
+      const [humiMin, humiMax] = extent(humidities);
+      const firstTs = allPoints[0].ts;
+      const lastTs = allPoints.at(-1).ts;
+      const timeSpan = Math.max(lastTs - firstTs, 1);
+      const pad = { left: 48, right: 48, top: 18, bottom: 30 };
+      const plotWidth = width - pad.left - pad.right;
+      const plotHeight = height - pad.top - pad.bottom;
+
+      context.font = "11px Segoe UI, sans-serif";
+      for (let index = 0; index < 4; index++) {
+        const fraction = index / 3;
+        const y = pad.top + plotHeight * fraction;
+        context.strokeStyle = "#e7ede8";
+        context.beginPath();
+        context.moveTo(pad.left, y);
+        context.lineTo(width - pad.right, y);
+        context.stroke();
+        if (temperatures.length) {
+          context.fillStyle = "#176b58";
+          context.textAlign = "right";
+          context.fillText(number(tempMax - (tempMax - tempMin) * fraction), pad.left - 8, y + 4);
+        }
+        if (humidities.length) {
+          context.fillStyle = "#396689";
+          context.textAlign = "left";
+          context.fillText(number(humiMax - (humiMax - humiMin) * fraction), width - pad.right + 8, y + 4);
+        }
+      }
+
+      const drawSeries = (points, minimum, maximum, color) => {
+        if (!points.length) return;
+        points = thinPoints(points);
+        context.strokeStyle = color;
+        context.fillStyle = color;
+        context.lineWidth = 2.5;
+        context.lineJoin = "round";
+        context.lineCap = "round";
+        context.beginPath();
+        points.forEach((point, index) => {
+          const x = pad.left + ((point.ts - firstTs) / timeSpan) * plotWidth;
+          const y = pad.top + ((maximum - point.value) / (maximum - minimum)) * plotHeight;
+          if (index === 0) context.moveTo(x, y); else context.lineTo(x, y);
+        });
+        context.stroke();
+        if (points.length === 1) {
+          const point = points[0];
+          const x = pad.left + ((point.ts - firstTs) / timeSpan) * plotWidth;
+          const y = pad.top + ((maximum - point.value) / (maximum - minimum)) * plotHeight;
+          context.beginPath();
+          context.arc(x, y, 3, 0, Math.PI * 2);
+          context.fill();
+        }
+      };
+      drawSeries(temperatures, tempMin, tempMax, "#176b58");
+      drawSeries(humidities, humiMin, humiMax, "#396689");
+
+      const formatTime = timestamp => {
+        const date = new Date(timestamp * 1000);
+        return timeSpan > 86400
+          ? date.toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" })
+          : date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+      };
+      context.fillStyle = "#74837c";
+      context.textAlign = "left";
+      context.fillText(formatTime(firstTs), pad.left, height - 7);
+      context.textAlign = "right";
+      context.fillText(formatTime(lastTs), width - pad.right, height - 7);
+    }
+    function historyBucket() {
+      return Number($("rangeSelect").value) > 86400 ? "1h" : "1m";
+    }
     async function refreshHistory() {
-      if (!state.selectedId) { drawChart([]); return; }
+      if (!state.selectedId) {
+        drawChart([]);
+        drawTemperatureHumidityChart([], []);
+        return;
+      }
       const metric = $("metricSelect").value;
       const end = Math.floor(Date.now() / 1000);
       const start = end - Number($("rangeSelect").value);
-      const query = new URLSearchParams({ device_id: state.selectedId, metric, bucket: "1m", from: String(start), to: String(end) });
+      const query = new URLSearchParams({ device_id: state.selectedId, metric, bucket: historyBucket(), from: String(start), to: String(end) });
       const points = await api(`/api/history?${query}`);
       state.chartPoints = points;
       drawChart(points);
+    }
+    async function refreshTemperatureHumidityHistory() {
+      if (!state.selectedId) {
+        state.tempHumiPoints = { temp: [], humi: [] };
+        drawTemperatureHumidityChart([], []);
+        return;
+      }
+      const end = Math.floor(Date.now() / 1000);
+      const start = end - Number($("rangeSelect").value);
+      const fetchMetric = metric => {
+        const query = new URLSearchParams({
+          device_id: state.selectedId, metric, bucket: historyBucket(), from: String(start), to: String(end)
+        });
+        return api(`/api/history?${query}`);
+      };
+      const [tempPoints, humiPoints] = await Promise.all([fetchMetric("temp"), fetchMetric("humi")]);
+      state.tempHumiPoints = { temp: tempPoints, humi: humiPoints };
+      drawTemperatureHumidityChart(tempPoints, humiPoints);
+    }
+    function refreshCharts() {
+      return Promise.all([refreshHistory(), refreshTemperatureHumidityHistory()]);
+    }
+    function thresholdInputNames(metric) {
+      return ["notice_lo", "notice_hi", "warn_lo", "warn_hi", "alert_lo", "alert_hi"];
+    }
+    function thresholdInputId(field) {
+      return {
+        notice_lo: "noticeLoInput", notice_hi: "noticeHiInput",
+        warn_lo: "warnLoInput", warn_hi: "warnHiInput",
+        alert_lo: "alertLoInput", alert_hi: "alertHiInput"
+      }[field];
     }
     async function refreshThresholds() {
       if (!state.selectedId) return;
       const rows = await api(`/api/thresholds?device_id=${encodeURIComponent(state.selectedId)}`);
       state.thresholds = rows;
-      const row = rows.find(value => value.metric === $("thresholdMetric").value);
-      $("warnInput").value = row?.warn_hi ?? "";
-      $("alertInput").value = row?.alert_hi ?? "";
+      const metric = $("thresholdMetric").value;
+      const row = rows.find(value => value.metric === metric);
+      const values = row || DEFAULT_THRESHOLDS[metric] || {};
+      const lowerSupported = metric === "temp" || metric === "humi";
+      document.querySelectorAll(".low-field").forEach(field => { field.hidden = !lowerSupported; });
+      for (const field of thresholdInputNames(metric)) {
+        const input = $(thresholdInputId(field));
+        const value = values[field];
+        input.value = value === null || value === undefined ? "" : value;
+        input.disabled = !lowerSupported && field.endsWith("_lo");
+      }
+    }
+    async function clearSelectedDeviceData() {
+      if (!state.selectedId) {
+        showToast("请先选择设备。", true);
+        return;
+      }
+      const device = selectedDevice();
+      const name = device?.name || state.selectedId;
+      const confirmed = window.confirm(
+        `确定清除设备“${name}”的全部采样记录和告警吗？\n设备、阈值及配置会保留；此操作不可撤销。`
+      );
+      if (!confirmed) return;
+      $("clearDataButton").disabled = true;
+      try {
+        const result = await api("/api/maintenance/clear", {
+          method: "POST",
+          body: JSON.stringify({ device_id: state.selectedId })
+        });
+        showToast(`已清除 ${result.deleted_readings} 条采样和 ${result.deleted_alarms} 条告警。`);
+        await refresh();
+      } catch (error) {
+        showToast(`清除失败：${error.message}`, true);
+      } finally {
+        $("clearDataButton").disabled = !state.selectedId;
+      }
     }
     async function refresh() {
       if (state.refreshing) return;
       state.refreshing = true;
       $("refreshButton").disabled = true;
       try {
-        const [health, latest, devices, alarms] = await Promise.all([
-          api("/api/health"), api("/api/latest"), api("/api/devices"), api("/api/alarms?limit=30")
-        ]);
+        const health = await api("/api/health");
+        state.apiKeyEnabled = Boolean(health.api_key_enabled);
+        updateApiKeyButton();
         $("apiText").textContent = health.mqtt ? "后端正常 · MQTT已连接" : "后端正常 · MQTT未连接";
         $("apiDot").className = `dot ${health.status === "ok" ? (health.mqtt ? "good" : "") : "bad"}`;
+        if (state.apiKeyEnabled && !sessionStorage.getItem("air-api-key")) {
+          throw new Error("后端已启用 API 密钥，请点击“设置 API 密钥”后重试。");
+        }
+        const [latest, devices, alarms] = await Promise.all([
+          api("/api/latest"), api("/api/devices"), api("/api/alarms?limit=30")
+        ]);
         state.latest = latest;
         state.devices = devices;
         state.alarms = alarms;
@@ -742,11 +1194,12 @@
         $("errorNotice").classList.remove("show");
         $("clock").textContent = new Date().toLocaleString("zh-CN", { hour12: false });
         $("deviceReadonly").value = state.selectedId || "请选择设备";
-        await Promise.all([refreshHistory(), refreshThresholds()]);
+        await Promise.all([refreshCharts(), refreshThresholds()]);
       } catch (error) {
-        $("apiText").textContent = "无法连接后端";
+        const needsKey = error.message.includes("API 密钥");
+        $("apiText").textContent = needsKey ? "需要 API 密钥" : "无法连接后端";
         $("apiDot").className = "dot bad";
-        setNotice($("errorNotice"), `数据加载失败：${error.message}。请确认后端服务可访问后重试。`);
+        setNotice($("errorNotice"), needsKey ? error.message : `数据加载失败：${error.message}。请确认后端服务可访问后重试。`);
         console.error("Dashboard refresh failed:", error);
       } finally {
         state.refreshing = false;
@@ -769,22 +1222,45 @@
     async function saveThreshold(event) {
       event.preventDefault();
       if (!state.selectedId) { showToast("请先选择设备", true); return; }
-      const warnValue = $("warnInput").value === "" ? null : Number($("warnInput").value);
-      const alertValue = $("alertInput").value === "" ? null : Number($("alertInput").value);
-      if (warnValue !== null && alertValue !== null && warnValue >= alertValue) {
-        showToast("关注上限需要小于提醒上限", true);
-        $("warnInput").focus();
-        return;
-      }
-      const old = state.thresholds.find(row => row.metric === $("thresholdMetric").value) || {};
+      const metric = $("thresholdMetric").value;
+      const lowerSupported = metric === "temp" || metric === "humi";
+      const read = id => {
+        const value = $(id).value;
+        if (value === "") return null;
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : null;
+      };
+      const values = {
+        notice_lo: lowerSupported ? read("noticeLoInput") : null,
+        notice_hi: read("noticeHiInput"),
+        warn_lo: lowerSupported ? read("warnLoInput") : null,
+        warn_hi: read("warnHiInput"),
+        alert_lo: lowerSupported ? read("alertLoInput") : null,
+        alert_hi: read("alertHiInput")
+      };
+      const high = [
+        ["L1 关注上限", values.notice_hi], ["L2 警告上限", values.warn_hi], ["L3 严重上限", values.alert_hi]
+      ];
+      const low = [
+        ["L1 关注下限", values.notice_lo], ["L2 警告下限", values.warn_lo], ["L3 严重下限", values.alert_lo]
+      ];
+      const checkOrder = (pairs, lower) => {
+        for (let index = 0; index < pairs.length - 1; index++) {
+          const [leftLabel, left] = pairs[index];
+          const [rightLabel, right] = pairs[index + 1];
+          if (left === null || right === null) continue;
+          if (lower ? left <= right : left >= right) {
+            showToast(`${leftLabel}应${lower ? "高于" : "低于"}${rightLabel}`, true);
+            return false;
+          }
+        }
+        return true;
+      };
+      if (!checkOrder(high, false) || !checkOrder(low, true)) return;
       try {
         await api("/api/threshold", {
           method: "PUT",
-          body: JSON.stringify({
-            device_id: state.selectedId, metric: $("thresholdMetric").value,
-            warn_lo: old.warn_lo ?? null, warn_hi: warnValue,
-            alert_lo: old.alert_lo ?? null, alert_hi: alertValue
-          })
+          body: JSON.stringify({ device_id: state.selectedId, metric, ...values })
         });
         showToast("阈值已保存");
         await refreshThresholds();
@@ -794,7 +1270,7 @@
     }
     async function toggleNotifications() {
       if (!("Notification" in window)) {
-        showToast("当前浏览器不支持系统通知；页面内提醒仍可使用。", true);
+        showToast("当前浏览器不支持系统通知；页面内提醒和声音仍可使用。", true);
         return;
       }
       if (localStorage.getItem("air-browser-notifications") === "on") {
@@ -815,11 +1291,11 @@
         ? "granted" : await Notification.requestPermission();
       if (permission === "granted") {
         localStorage.setItem("air-browser-notifications", "on");
-        $("notificationButton").textContent = "已开启浏览器提醒";
+        updateNotificationButton();
         showToast("浏览器提醒已开启；仅新告警会通知。");
       } else {
         localStorage.setItem("air-browser-notifications", "off");
-        $("notificationButton").textContent = "开启浏览器提醒";
+        updateNotificationButton();
         showToast("未获得通知权限，页面内告警仍会显示。", true);
       }
     }
@@ -828,8 +1304,81 @@
         "Notification" in window && Notification.permission === "granted";
       $("notificationButton").textContent = enabled ? "已开启浏览器提醒" : "开启浏览器提醒";
     }
+    function updateSoundButton() {
+      $("soundButton").textContent = localStorage.getItem("air-alarm-sound") === "on"
+        ? "提醒声音已开启" : "开启提醒声音";
+    }
+    async function toggleSound() {
+      if (localStorage.getItem("air-alarm-sound") === "on") {
+        localStorage.setItem("air-alarm-sound", "off");
+        updateSoundButton();
+        showToast("提醒声音已关闭。");
+        return;
+      }
+      const context = getAlarmAudioContext();
+      if (!context) {
+        showToast("当前浏览器不支持 Web Audio，无法播放提醒声音。", true);
+        return;
+      }
+      try {
+        await context.resume();
+      } catch (_) {
+        // The audio context may still work after the next user gesture.
+      }
+      localStorage.setItem("air-alarm-sound", "on");
+      updateSoundButton();
+      playAlarmTone("L1");
+      showToast("提醒声音已开启；页面保持打开时，新告警会播放提示音。");
+    }
+    function updateApiKeyButton() {
+      const button = $("apiKeyButton");
+      const hasKey = Boolean(sessionStorage.getItem("air-api-key"));
+      button.hidden = !state.apiKeyEnabled && !hasKey;
+      button.textContent = hasKey ? "API 密钥已设置" : "设置 API 密钥";
+    }
+    async function setApiKey() {
+      const current = sessionStorage.getItem("air-api-key") || "";
+      const value = window.prompt("输入后端 API 密钥（留空则清除）", current);
+      if (value === null) return;
+      if (value.trim()) sessionStorage.setItem("air-api-key", value.trim());
+      else sessionStorage.removeItem("air-api-key");
+      updateApiKeyButton();
+      await refresh();
+    }
+    async function exportCsv() {
+      const end = Math.floor(Date.now() / 1000);
+      const start = end - Number($("rangeSelect").value);
+      const query = new URLSearchParams({ from: String(start), to: String(end) });
+      if (state.selectedId) query.set("device_id", state.selectedId);
+      $("exportButton").disabled = true;
+      try {
+        const response = await fetch(`${API_BASE}/api/export.csv?${query}`, { headers: apiHeaders() });
+        if (!response.ok) {
+          if (response.status === 401) {
+            $("apiKeyButton").hidden = false;
+            throw new Error("后端已启用 API 密钥，请先设置 API 密钥。");
+          }
+          throw new Error(apiErrorText(response, await response.text()) || `导出失败（${response.status}）`);
+        }
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "air-readings.csv";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        showToast("CSV 已导出。");
+      } catch (error) {
+        showToast(`导出失败：${error.message}`, true);
+      } finally {
+        $("exportButton").disabled = false;
+      }
+    }
 
     $("refreshButton").addEventListener("click", refresh);
+    $("clearDataButton").addEventListener("click", clearSelectedDeviceData);
     $("deviceSelect").addEventListener("change", async event => {
       state.selectedId = event.target.value;
       $("deviceReadonly").value = state.selectedId || "请选择设备";
@@ -840,20 +1389,42 @@
         renderHero(selectedReading(), selectedDevice());
         renderMetrics(selectedReading());
         renderSummary(selectedReading(), selectedDevice());
-        await Promise.all([refreshHistory(), refreshThresholds()]);
+        await Promise.all([refreshCharts(), refreshThresholds()]);
       } catch (error) { showToast(`设备数据读取失败：${error.message}`, true); }
     });
     $("metricSelect").addEventListener("change", () => refreshHistory().catch(error => showToast(error.message, true)));
-    $("rangeSelect").addEventListener("change", () => refreshHistory().catch(error => showToast(error.message, true)));
+    $("rangeSelect").addEventListener("change", () => refreshCharts().catch(error => showToast(error.message, true)));
     $("thresholdMetric").addEventListener("change", () => refreshThresholds().catch(error => showToast(error.message, true)));
     $("thresholdForm").addEventListener("submit", saveThreshold);
     $("notificationButton").addEventListener("click", toggleNotifications);
-    $("exportButton").addEventListener("click", () => {
-      const query = state.selectedId ? `?device_id=${encodeURIComponent(state.selectedId)}` : "";
-      window.location.href = `${API_BASE}/api/export.csv${query}`;
+    $("soundButton").addEventListener("click", toggleSound);
+    $("apiKeyButton").addEventListener("click", setApiKey);
+    $("exportButton").addEventListener("click", exportCsv);
+    $("criticalAck").addEventListener("click", () => {
+      $("criticalOverlay").hidden = true;
+      $("refreshButton").focus();
     });
-    window.addEventListener("resize", () => drawChart(state.chartPoints));
+    $("criticalOverlay").addEventListener("click", event => {
+      if (event.target === $("criticalOverlay")) $("criticalOverlay").hidden = true;
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !$("criticalOverlay").hidden) {
+        $("criticalOverlay").hidden = true;
+      }
+    });
+    document.addEventListener("pointerdown", () => {
+      if (localStorage.getItem("air-alarm-sound") === "on") {
+        const context = getAlarmAudioContext();
+        if (context) context.resume().catch(() => {});
+      }
+    }, { once: true });
+    window.addEventListener("resize", () => {
+      drawChart(state.chartPoints);
+      drawTemperatureHumidityChart(state.tempHumiPoints.temp, state.tempHumiPoints.humi);
+    });
     updateNotificationButton();
+    updateSoundButton();
+    updateApiKeyButton();
     refresh();
     setInterval(refresh, POLL_INTERVAL_MS);
   </script>

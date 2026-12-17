@@ -12,7 +12,7 @@ services:
     environment:
       AIR_DB_PATH: /app/data/air_monitor.db
       BACKUP_DIR: /app/data/backups
-      MQTT_HOST: ${MQTT_HOST:-124.222.21.163}
+      MQTT_HOST: ${MQTT_HOST:-mosquitto}
       MQTT_PORT: ${MQTT_PORT:-1883}
     volumes:
       - air_data:/app/data

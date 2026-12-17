@@ -37,9 +37,59 @@ MQTT_TOPIC = "home/+/+/data"
 MQTT_STATUS_TOPIC = "home/+/+/status"
 MQTT_LEGACY_TOPIC = "dorm/+/env"
 MQTT_LEGACY_STATUS_TOPIC = "dorm/+/status"
+MQTT_SUBSCRIPTIONS = [
+    (MQTT_TOPIC, 1),
+    (MQTT_STATUS_TOPIC, 1),
+    (MQTT_LEGACY_TOPIC, 1),
+    (MQTT_LEGACY_STATUS_TOPIC, 1),
+]
 ONLINE_TIMEOUT_SECONDS = int(os.getenv("ONLINE_TIMEOUT_SECONDS", "90"))
-ALARM_DEDUP_SECONDS = int(os.getenv("ALARM_DEDUP_SECONDS", str(15 * 60)))
+ALARM_DEDUP_SECONDS = int(os.getenv("ALARM_DEDUP_SECONDS", str(5 * 60)))
 CONSECUTIVE_LIMIT = int(os.getenv("CONSECUTIVE_LIMIT", "3"))
+ALARM_HYSTERESIS = 0.05
+LEVEL_RANK = {"L1": 1, "L2": 2, "L3": 3}
+THRESHOLD_FIELDS = (
+    "notice_lo",
+    "notice_hi",
+    "warn_lo",
+    "warn_hi",
+    "alert_lo",
+    "alert_hi",
+)
+DEFAULT_THRESHOLDS: dict[str, dict[str, float | None]] = {
+    "temp": {
+        "notice_lo": 20.0,
+        "notice_hi": 26.0,
+        "warn_lo": 16.0,
+        "warn_hi": 30.0,
+        "alert_lo": 8.0,
+        "alert_hi": 36.0,
+    },
+    "humi": {
+        "notice_lo": 40.0,
+        "notice_hi": 60.0,
+        "warn_lo": 30.0,
+        "warn_hi": 75.0,
+        "alert_lo": None,
+        "alert_hi": None,
+    },
+    "aq_index": {
+        "notice_lo": None,
+        "notice_hi": 1.0,
+        "warn_lo": None,
+        "warn_hi": 1.5,
+        "alert_lo": None,
+        "alert_hi": 2.5,
+    },
+    "co2_ppm": {
+        "notice_lo": None,
+        "notice_hi": 1000.0,
+        "warn_lo": None,
+        "warn_hi": 1400.0,
+        "alert_lo": None,
+        "alert_hi": 1800.0,
+    },
+}
 RAW_DATA_RETENTION_DAYS = int(os.getenv("RAW_DATA_RETENTION_DAYS", "30"))
 CLEANUP_INTERVAL_SECONDS = int(os.getenv("CLEANUP_INTERVAL_SECONDS", "86400"))
 BACKUP_DIR = Path(os.getenv("BACKUP_DIR", ROOT / "backups"))
@@ -86,12 +136,22 @@ class ReadingIn(BaseModel):
     aq_raw: int | None = None
     aq_index: float | None = None
     rs_kohm: float | None = Field(default=None, ge=0)
+    mq136_rs: float | None = Field(default=None, ge=0)
+    mq136_aq: float | None = None
+    mq137_rs: float | None = Field(default=None, ge=0)
+    mq137_aq: float | None = None
+    mq2_rs: float | None = Field(default=None, ge=0)
+    mq2_aq: float | None = None
     co2_ppm: float | None = Field(default=None, ge=0, le=10000)
     co2_valid: bool = True
     sensor_status: str = Field(default="OK", max_length=20)
     lux: float | None = None
     rssi: int | None = None
     flag: str = Field(default="OK", max_length=20)
+
+
+class ClearDeviceDataIn(BaseModel):
+    device_id: str = Field(min_length=1, max_length=64)
 
 
 class DeviceCreate(BaseModel):
@@ -103,6 +163,8 @@ class DeviceCreate(BaseModel):
 class ThresholdUpdate(BaseModel):
     device_id: str = Field(min_length=1, max_length=64)
     metric: str = Field(min_length=1, max_length=32)
+    notice_lo: float | None = None
+    notice_hi: float | None = None
     warn_lo: float | None = None
     warn_hi: float | None = None
     alert_lo: float | None = None
@@ -159,6 +221,12 @@ def init_db() -> None:
                 aq_raw INTEGER,
                 aq_index REAL,
                 rs_kohm REAL,
+                mq136_rs REAL,
+                mq136_aq REAL,
+                mq137_rs REAL,
+                mq137_aq REAL,
+                mq2_rs REAL,
+                mq2_aq REAL,
                 co2_ppm REAL,
                 co2_valid INTEGER NOT NULL DEFAULT 1,
                 sensor_status TEXT NOT NULL DEFAULT 'OK',
@@ -171,6 +239,8 @@ def init_db() -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 device_id TEXT NOT NULL,
                 metric TEXT NOT NULL,
+                notice_lo REAL,
+                notice_hi REAL,
                 warn_lo REAL,
                 warn_hi REAL,
                 alert_lo REAL,
@@ -197,6 +267,7 @@ def init_db() -> None:
                 high_count INTEGER NOT NULL DEFAULT 0,
                 recovery_count INTEGER NOT NULL DEFAULT 0,
                 last_level TEXT,
+                pending_level TEXT,
                 PRIMARY KEY(device_id, metric)
             );
             CREATE TABLE IF NOT EXISTS config (
@@ -231,6 +302,16 @@ def init_db() -> None:
             )
         if "rs_kohm" not in columns:
             db.execute("ALTER TABLE reading ADD COLUMN rs_kohm REAL")
+        for column in (
+            "mq136_rs",
+            "mq136_aq",
+            "mq137_rs",
+            "mq137_aq",
+            "mq2_rs",
+            "mq2_aq",
+        ):
+            if column not in columns:
+                db.execute(f"ALTER TABLE reading ADD COLUMN {column} REAL")
         alarm_columns = {
             row["name"] for row in db.execute("PRAGMA table_info(alarm)").fetchall()
         }
@@ -240,11 +321,50 @@ def init_db() -> None:
             )
         if "recovered_at" not in alarm_columns:
             db.execute("ALTER TABLE alarm ADD COLUMN recovered_at INTEGER")
+        state_columns = {
+            row["name"]
+            for row in db.execute("PRAGMA table_info(alarm_state)").fetchall()
+        }
+        if "pending_level" not in state_columns:
+            db.execute("ALTER TABLE alarm_state ADD COLUMN pending_level TEXT")
+
+        threshold_columns = {
+            row["name"]
+            for row in db.execute("PRAGMA table_info(threshold)").fetchall()
+        }
+        notice_columns_added = False
+        for column in ("notice_lo", "notice_hi"):
+            if column not in threshold_columns:
+                db.execute(f"ALTER TABLE threshold ADD COLUMN {column} REAL")
+                notice_columns_added = True
+        if notice_columns_added:
+            for row in db.execute("SELECT * FROM threshold").fetchall():
+                defaults = DEFAULT_THRESHOLDS.get(row["metric"])
+                if not defaults:
+                    continue
+                updates: dict[str, float] = {}
+                if row["notice_lo"] is None and row["notice_hi"] is None:
+                    if defaults["notice_hi"] is not None:
+                        updates["notice_hi"] = defaults["notice_hi"]
+                    if defaults["notice_lo"] is not None:
+                        updates["notice_lo"] = defaults["notice_lo"]
+                if row["warn_lo"] is None and row["alert_lo"] is None:
+                    if defaults["warn_lo"] is not None:
+                        updates["warn_lo"] = defaults["warn_lo"]
+                    if defaults["alert_lo"] is not None:
+                        updates["alert_lo"] = defaults["alert_lo"]
+                if updates:
+                    assignments = ", ".join(f"{column}=?" for column in updates)
+                    db.execute(
+                        f"UPDATE threshold SET {assignments} WHERE id=?",
+                        (*updates.values(), row["id"]),
+                    )
         db.commit()
 
 
 def save_reading(payload: ReadingIn) -> dict[str, Any]:
-    timestamp = payload.ts or int(time.time())
+    received_at = int(time.time())
+    timestamp = payload.ts or received_at
     with _db_lock, closing(connect_db()) as db:
         db.execute(
             """
@@ -253,15 +373,16 @@ def save_reading(payload: ReadingIn) -> dict[str, Any]:
             ON CONFLICT(device_id) DO UPDATE SET
                 room=excluded.room, last_seen=excluded.last_seen, online=1
             """,
-            (payload.device_id, payload.room, timestamp),
+            (payload.device_id, payload.room, received_at),
         )
         db.execute(
             """
             INSERT INTO reading(
                 device_id, ts, temp, humi, aq_raw, aq_index, rs_kohm,
+                mq136_rs, mq136_aq, mq137_rs, mq137_aq, mq2_rs, mq2_aq,
                 co2_ppm, co2_valid, sensor_status, lux, rssi, flag
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 payload.device_id,
@@ -271,6 +392,12 @@ def save_reading(payload: ReadingIn) -> dict[str, Any]:
                 payload.aq_raw,
                 payload.aq_index,
                 payload.rs_kohm,
+                payload.mq136_rs,
+                payload.mq136_aq,
+                payload.mq137_rs,
+                payload.mq137_aq,
+                payload.mq2_rs,
+                payload.mq2_aq,
                 payload.co2_ppm,
                 1 if payload.co2_valid else 0,
                 payload.sensor_status,
@@ -279,88 +406,263 @@ def save_reading(payload: ReadingIn) -> dict[str, Any]:
                 payload.flag,
             ),
         )
-        values = {
-            "temp": payload.temp,
-            "humi": payload.humi,
-            "aq_index": payload.aq_index,
-            "co2_ppm": payload.co2_ppm if payload.co2_valid else None,
-        }
-        defaults = {
-            "temp": (29.0, None, 30.0),
-            "humi": (70.0, None, 75.0),
-            "aq_index": (1.5, None, 2.5),
-            "co2_ppm": (1400.0, None, 1800.0),
-        }
-        for metric, value in values.items():
-            if value is None:
-                continue
-            row = db.execute(
-                """
-                SELECT warn_hi, alert_lo, alert_hi FROM threshold
-                WHERE device_id=? AND metric=?
-                """,
-                (payload.device_id, metric),
-            ).fetchone()
-            warn_hi, alert_lo, alert_hi = (
-                (row["warn_hi"], row["alert_lo"], row["alert_hi"])
-                if row
-                else defaults[metric]
-            )
-            level = None
-            if alert_hi is not None and value > alert_hi:
-                level = "L3"
-            elif warn_hi is not None and value > warn_hi:
-                level = "L2"
-            elif alert_lo is not None and value < alert_lo:
-                level = "L3"
-            state = db.execute(
-                "SELECT high_count, recovery_count FROM alarm_state WHERE device_id=? AND metric=?",
-                (payload.device_id, metric),
-            ).fetchone()
-            high_count = state["high_count"] if state else 0
-            recovery_count = state["recovery_count"] if state else 0
-            recovery_value = warn_hi
-            is_recovered = recovery_value is not None and value <= recovery_value
-            if level:
-                high_count += 1
-                recovery_count = 0
-            elif is_recovered:
-                recovery_count += 1
-                high_count = 0
-            else:
-                high_count = 0
-                recovery_count = 0
-            db.execute(
-                """
-                INSERT INTO alarm_state(device_id, metric, high_count, recovery_count, last_level)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(device_id, metric) DO UPDATE SET
-                    high_count=excluded.high_count,
-                    recovery_count=excluded.recovery_count,
-                    last_level=excluded.last_level
-                """,
-                (payload.device_id, metric, high_count, recovery_count, level),
-            )
-            if recovery_count >= CONSECUTIVE_LIMIT:
-                db.execute(
-                    """
-                    UPDATE alarm SET recovered=1, recovered_at=?
-                    WHERE device_id=? AND metric=? AND recovered=0
-                    """,
-                    (timestamp, payload.device_id, metric),
-                )
-            if level and high_count >= CONSECUTIVE_LIMIT and not _recent_alarm_exists(
-                db, payload.device_id, metric, level, timestamp
-            ):
-                db.execute(
-                    """
-                    INSERT INTO alarm(device_id, metric, level, value, ts)
-                    VALUES (?, ?, ?, ?, ?)
-                    """,
-                    (payload.device_id, metric, level, value, timestamp),
+        sensor_error = (payload.sensor_status or "OK").upper() != "OK" or (
+            payload.flag or "OK"
+        ).upper() in {"SENSOR_ERR", "SENSOR_ERROR", "ERROR"}
+        if sensor_error:
+            _record_sensor_error(db, payload.device_id, timestamp)
+        else:
+            _clear_sensor_error(db, payload.device_id, timestamp)
+            values = {
+                "temp": payload.temp,
+                "humi": payload.humi,
+                "aq_index": payload.aq_index,
+                "co2_ppm": payload.co2_ppm if payload.co2_valid else None,
+            }
+            for metric, value in values.items():
+                if value is None:
+                    continue
+                _evaluate_metric(
+                    db,
+                    payload.device_id,
+                    metric,
+                    value,
+                    timestamp,
                 )
         db.commit()
     return {"accepted": True, "device_id": payload.device_id, "ts": timestamp}
+
+
+def _save_alarm_state(
+    db: sqlite3.Connection,
+    device_id: str,
+    metric: str,
+    *,
+    current_level: str | None,
+    pending_level: str | None,
+    count: int,
+) -> None:
+    db.execute(
+        """
+        INSERT INTO alarm_state(
+            device_id, metric, high_count, recovery_count, last_level, pending_level
+        )
+        VALUES (?, ?, ?, 0, ?, ?)
+        ON CONFLICT(device_id, metric) DO UPDATE SET
+            high_count=excluded.high_count,
+            recovery_count=0,
+            last_level=excluded.last_level,
+            pending_level=excluded.pending_level
+        """,
+        (device_id, metric, count, current_level, pending_level),
+    )
+
+
+def _thresholds_for_metric(
+    db: sqlite3.Connection, device_id: str, metric: str
+) -> dict[str, float | None]:
+    row = db.execute(
+        f"""
+        SELECT {', '.join(THRESHOLD_FIELDS)} FROM threshold
+        WHERE device_id=? AND metric=?
+        """,
+        (device_id, metric),
+    ).fetchone()
+    if row is not None:
+        return {field: row[field] for field in THRESHOLD_FIELDS}
+    return dict(DEFAULT_THRESHOLDS[metric])
+
+
+def _raw_level(value: float, thresholds: dict[str, float | None]) -> int:
+    for rank, prefix in ((3, "alert"), (2, "warn"), (1, "notice")):
+        high = thresholds[f"{prefix}_hi"]
+        low = thresholds[f"{prefix}_lo"]
+        if high is not None and value > high:
+            return rank
+        if low is not None and value < low:
+            return rank
+    return 0
+
+
+def _effective_level(
+    value: float,
+    thresholds: dict[str, float | None],
+    current_rank: int,
+) -> int:
+    effective = _raw_level(value, thresholds)
+    for rank, prefix in ((3, "alert"), (2, "warn"), (1, "notice")):
+        if rank > current_rank:
+            continue
+        high = thresholds[f"{prefix}_hi"]
+        low = thresholds[f"{prefix}_lo"]
+        if high is not None and value > high * (1 - ALARM_HYSTERESIS):
+            effective = max(effective, rank)
+        if low is not None and value < low * (1 + ALARM_HYSTERESIS):
+            effective = max(effective, rank)
+    return effective
+
+
+def _level_name(rank: int) -> str | None:
+    return f"L{rank}" if rank else None
+
+
+def _mark_recovered_above(
+    db: sqlite3.Connection,
+    device_id: str,
+    metric: str,
+    new_rank: int,
+    timestamp: int,
+) -> None:
+    levels = [name for name, rank in LEVEL_RANK.items() if rank > new_rank]
+    if not levels:
+        return
+    placeholders = ", ".join("?" for _ in levels)
+    db.execute(
+        f"""
+        UPDATE alarm SET recovered=1, recovered_at=?
+        WHERE device_id=? AND metric=? AND recovered=0 AND level IN ({placeholders})
+        """,
+        (timestamp, device_id, metric, *levels),
+    )
+
+
+def _add_alarm_if_needed(
+    db: sqlite3.Connection,
+    device_id: str,
+    metric: str,
+    level: str,
+    value: float | None,
+    timestamp: int,
+) -> None:
+    active = db.execute(
+        """
+        SELECT 1 FROM alarm
+        WHERE device_id=? AND metric=? AND level=? AND recovered=0
+        LIMIT 1
+        """,
+        (device_id, metric, level),
+    ).fetchone()
+    if active or _recent_alarm_exists(db, device_id, metric, level, timestamp):
+        return
+    db.execute(
+        """
+        INSERT INTO alarm(device_id, metric, level, value, ts)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (device_id, metric, level, value, timestamp),
+    )
+
+
+def _evaluate_metric(
+    db: sqlite3.Connection,
+    device_id: str,
+    metric: str,
+    value: float,
+    timestamp: int,
+) -> None:
+    thresholds = _thresholds_for_metric(db, device_id, metric)
+    state = db.execute(
+        """
+        SELECT high_count, last_level, pending_level FROM alarm_state
+        WHERE device_id=? AND metric=?
+        """,
+        (device_id, metric),
+    ).fetchone()
+    current_level = state["last_level"] if state else None
+    current_rank = LEVEL_RANK.get(current_level or "", 0)
+    desired_rank = _effective_level(value, thresholds, current_rank)
+    desired_name = _level_name(desired_rank) or "NONE"
+    pending_level = state["pending_level"] if state else None
+    pending_count = state["high_count"] if state else 0
+    if desired_name == (current_level or "NONE"):
+        _save_alarm_state(
+            db,
+            device_id,
+            metric,
+            current_level=current_level,
+            pending_level=None,
+            count=0,
+        )
+        return
+    if pending_level == desired_name:
+        pending_count += 1
+    else:
+        pending_level = desired_name
+        pending_count = 1
+    if pending_count < CONSECUTIVE_LIMIT:
+        _save_alarm_state(
+            db,
+            device_id,
+            metric,
+            current_level=current_level,
+            pending_level=pending_level,
+            count=pending_count,
+        )
+        return
+    new_rank = desired_rank
+    new_level = _level_name(new_rank)
+    _mark_recovered_above(db, device_id, metric, new_rank, timestamp)
+    if new_level is not None:
+        _add_alarm_if_needed(db, device_id, metric, new_level, value, timestamp)
+    _save_alarm_state(
+        db,
+        device_id,
+        metric,
+        current_level=new_level,
+        pending_level=None,
+        count=0,
+    )
+
+
+def _record_sensor_error(
+    db: sqlite3.Connection, device_id: str, timestamp: int
+) -> None:
+    state = db.execute(
+        """
+        SELECT high_count, last_level FROM alarm_state
+        WHERE device_id=? AND metric='sensor'
+        """,
+        (device_id,),
+    ).fetchone()
+    failure_count = (state["high_count"] if state else 0) + 1
+    current_level = state["last_level"] if state else None
+    if failure_count >= 2:
+        _add_alarm_if_needed(db, device_id, "sensor", "L2", None, timestamp)
+        current_level = "L2"
+    _save_alarm_state(
+        db,
+        device_id,
+        "sensor",
+        current_level=current_level,
+        pending_level=None,
+        count=min(failure_count, 2),
+    )
+
+
+def _clear_sensor_error(
+    db: sqlite3.Connection, device_id: str, timestamp: int
+) -> None:
+    state = db.execute(
+        """
+        SELECT high_count, last_level FROM alarm_state
+        WHERE device_id=? AND metric='sensor'
+        """,
+        (device_id,),
+    ).fetchone()
+    if state is None or (
+        state["last_level"] is None and state["high_count"] == 0
+    ):
+        return
+    if state["last_level"]:
+        _mark_recovered_above(db, device_id, "sensor", 0, timestamp)
+    _save_alarm_state(
+        db,
+        device_id,
+        "sensor",
+        current_level=None,
+        pending_level=None,
+        count=0,
+    )
 
 
 def _recent_alarm_exists(
@@ -419,6 +721,12 @@ def mqtt_message(_client: Any, _userdata: Any, message: Any) -> None:
                 "aq_raw": payload_data.get("aq_raw"),
                 "aq_index": payload_data.get("aq"),
                 "rs_kohm": payload_data.get("rs"),
+                "mq136_rs": payload_data.get("mq136_rs"),
+                "mq136_aq": payload_data.get("mq136_aq"),
+                "mq137_rs": payload_data.get("mq137_rs"),
+                "mq137_aq": payload_data.get("mq137_aq"),
+                "mq2_rs": payload_data.get("mq2_rs"),
+                "mq2_aq": payload_data.get("mq2_aq"),
                 "co2_ppm": None,
                 "co2_valid": False,
                 "sensor_status": payload_data.get("sensor_status", "OK"),
@@ -468,6 +776,11 @@ def mqtt_connected(
     _mqtt_connected = not reason_code.is_failure
     if _mqtt_connected:
         logger.info("MQTT connected to %s:%s", MQTT_HOST, MQTT_PORT)
+        result, mid = _client.subscribe(MQTT_SUBSCRIPTIONS)
+        if result != mqtt.MQTT_ERR_SUCCESS:
+            logger.error("MQTT subscription failed: result=%s mid=%s", result, mid)
+        else:
+            logger.info("MQTT subscription request sent; mid=%s", mid)
     else:
         logger.error("MQTT connection rejected: %s", reason_code)
 
@@ -497,15 +810,7 @@ def start_mqtt() -> None:
     _mqtt_client.message_callback_add(
         MQTT_LEGACY_STATUS_TOPIC, mqtt_legacy_status_message
     )
-    _mqtt_client.connect(MQTT_HOST, MQTT_PORT, keepalive=30)
-    _mqtt_client.subscribe(
-        [
-            (MQTT_TOPIC, 1),
-            (MQTT_STATUS_TOPIC, 1),
-            (MQTT_LEGACY_TOPIC, 1),
-            (MQTT_LEGACY_STATUS_TOPIC, 1),
-        ]
-    )
+    _mqtt_client.connect_async(MQTT_HOST, MQTT_PORT, keepalive=30)
     _mqtt_client.loop_start()
 
 
@@ -525,6 +830,37 @@ def cleanup_old_data() -> int:
 @app.post("/api/maintenance/cleanup")
 def run_cleanup() -> dict[str, Any]:
     return {"deleted_readings": cleanup_old_data()}
+
+
+@app.post("/api/maintenance/clear")
+def clear_device_data(payload: ClearDeviceDataIn) -> dict[str, Any]:
+    with _db_lock, closing(connect_db()) as db:
+        device = db.execute(
+            "SELECT 1 FROM device WHERE device_id=?", (payload.device_id,)
+        ).fetchone()
+        if device is None:
+            raise HTTPException(404, "device not found")
+        readings = db.execute(
+            "DELETE FROM reading WHERE device_id=?", (payload.device_id,)
+        )
+        alarms = db.execute(
+            "DELETE FROM alarm WHERE device_id=?", (payload.device_id,)
+        )
+        db.execute(
+            "DELETE FROM alarm_state WHERE device_id=?", (payload.device_id,)
+        )
+        db.commit()
+    logger.info(
+        "cleared readings and alarms for device %s: readings=%s alarms=%s",
+        payload.device_id,
+        readings.rowcount,
+        alarms.rowcount,
+    )
+    return {
+        "device_id": payload.device_id,
+        "deleted_readings": readings.rowcount,
+        "deleted_alarms": alarms.rowcount,
+    }
 
 
 def backup_database() -> Path:
@@ -800,7 +1136,7 @@ def latest(device_id: str | None = None) -> list[dict[str, Any]]:
             rows = db.execute(
                 """
                 SELECT r.*, d.room FROM reading r JOIN device d USING(device_id)
-                WHERE r.device_id=? ORDER BY r.ts DESC LIMIT 1
+                WHERE r.device_id=? ORDER BY r.ts DESC, r.id DESC LIMIT 1
                 """,
                 (device_id,),
             ).fetchall()
@@ -808,28 +1144,73 @@ def latest(device_id: str | None = None) -> list[dict[str, Any]]:
             rows = db.execute(
                 """
                 SELECT r.*, d.room FROM reading r JOIN device d USING(device_id)
-                WHERE r.id IN (SELECT MAX(id) FROM reading GROUP BY device_id)
+                WHERE r.id = (
+                    SELECT r2.id FROM reading r2
+                    WHERE r2.device_id=r.device_id
+                    ORDER BY r2.ts DESC, r2.id DESC LIMIT 1
+                )
                 ORDER BY r.device_id
                 """
             ).fetchall()
-    return [dict(row) for row in rows]
+        if device_id:
+            state_rows = db.execute(
+                """
+                SELECT metric, last_level FROM alarm_state
+                WHERE device_id=? AND last_level IS NOT NULL
+                """,
+                (device_id,),
+            ).fetchall()
+            levels = {
+                row["metric"]: row["last_level"] for row in state_rows
+            }
+            return [{**dict(row), "levels": levels} for row in rows]
+        level_map: dict[str, dict[str, str]] = {}
+        for state in db.execute(
+            """
+            SELECT device_id, metric, last_level FROM alarm_state
+            WHERE last_level IS NOT NULL
+            """
+        ).fetchall():
+            level_map.setdefault(state["device_id"], {})[state["metric"]] = state[
+                "last_level"
+            ]
+    return [
+        {**dict(row), "levels": level_map.get(row["device_id"], {})}
+        for row in rows
+    ]
 
 
 @app.get("/api/history")
 def history(
     device_id: str,
     metric: str = Query(
-        "aq_index", pattern="^(temp|humi|aq_raw|aq_index|co2_ppm|lux)$"
+        "aq_index",
+        pattern="^(temp|humi|aq_raw|aq_index|co2_ppm|lux|mq136_rs|mq136_aq|mq137_rs|mq137_aq|mq2_rs|mq2_aq)$",
     ),
     from_ts: int | None = Query(None, alias="from"),
     to_ts: int | None = Query(None, alias="to"),
     bucket: str = Query("raw", pattern="^(raw|1m|1h)$"),
 ) -> list[dict[str, Any]]:
-    allowed = {"temp", "humi", "aq_raw", "aq_index", "co2_ppm", "lux"}
+    allowed = {
+        "temp",
+        "humi",
+        "aq_raw",
+        "aq_index",
+        "co2_ppm",
+        "lux",
+        "mq136_rs",
+        "mq136_aq",
+        "mq137_rs",
+        "mq137_aq",
+        "mq2_rs",
+        "mq2_aq",
+    }
     if metric not in allowed:
         raise HTTPException(400, "unsupported metric")
     start = from_ts if from_ts is not None else int(time.time()) - 24 * 3600
     end = to_ts if to_ts is not None else int(time.time())
+    if start > end:
+        raise HTTPException(400, "from must be less than or equal to to")
     if end - start > MAX_QUERY_RANGE_SECONDS:
         raise HTTPException(400, "query range exceeds configured limit")
     expression = metric
@@ -901,22 +1282,70 @@ def readings_page(
     return [dict(row) for row in rows]
 
 
-@app.put("/api/threshold")
-def update_threshold(payload: ThresholdUpdate) -> dict[str, Any]:
+def _validate_threshold_update(payload: ThresholdUpdate) -> None:
     if payload.metric not in {"temp", "humi", "aq_index", "co2_ppm", "aq_raw", "lux"}:
         raise HTTPException(400, "unsupported metric")
+    upper = [
+        ("L1", payload.notice_hi),
+        ("L2", payload.warn_hi),
+        ("L3", payload.alert_hi),
+    ]
+    lower = [
+        ("L1", payload.notice_lo),
+        ("L2", payload.warn_lo),
+        ("L3", payload.alert_lo),
+    ]
+    for (left_name, left), (right_name, right) in zip(upper, upper[1:]):
+        if left is not None and right is not None and not left < right:
+            raise HTTPException(
+                400,
+                f"upper thresholds must increase from {left_name} to {right_name}",
+            )
+    for (left_name, left), (right_name, right) in zip(lower, lower[1:]):
+        if left is not None and right is not None and not left > right:
+            raise HTTPException(
+                400,
+                f"lower thresholds must decrease from {left_name} to {right_name}",
+            )
+    if any(value is not None for _, value in lower) and payload.metric not in {
+        "temp",
+        "humi",
+    }:
+        raise HTTPException(400, "lower thresholds are only supported for temp and humi")
+    for label, upper_value, lower_value in (
+        ("L1", payload.notice_hi, payload.notice_lo),
+        ("L2", payload.warn_hi, payload.warn_lo),
+        ("L3", payload.alert_hi, payload.alert_lo),
+    ):
+        if (
+            upper_value is not None
+            and lower_value is not None
+            and not lower_value < upper_value
+        ):
+            raise HTTPException(400, f"{label} lower threshold must be below upper threshold")
+
+
+@app.put("/api/threshold")
+def update_threshold(payload: ThresholdUpdate) -> dict[str, Any]:
+    _validate_threshold_update(payload)
     with _db_lock, closing(connect_db()) as db:
         db.execute(
             """
-            INSERT INTO threshold(device_id, metric, warn_lo, warn_hi, alert_lo, alert_hi)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO threshold(
+                device_id, metric, notice_lo, notice_hi,
+                warn_lo, warn_hi, alert_lo, alert_hi
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(device_id, metric) DO UPDATE SET
+                notice_lo=excluded.notice_lo, notice_hi=excluded.notice_hi,
                 warn_lo=excluded.warn_lo, warn_hi=excluded.warn_hi,
                 alert_lo=excluded.alert_lo, alert_hi=excluded.alert_hi
             """,
             (
                 payload.device_id,
                 payload.metric,
+                payload.notice_lo,
+                payload.notice_hi,
                 payload.warn_lo,
                 payload.warn_hi,
                 payload.alert_lo,
@@ -1170,8 +1599,9 @@ def export_csv(
             ).fetchall()
     fields = [
         "id", "device_id", "room", "ts", "temp", "humi", "aq_raw",
-        "aq_index", "rs_kohm", "co2_ppm", "co2_valid", "sensor_status", "lux",
-        "rssi", "flag",
+        "aq_index", "rs_kohm", "mq136_rs", "mq136_aq", "mq137_rs",
+        "mq137_aq", "mq2_rs", "mq2_aq", "co2_ppm", "co2_valid",
+        "sensor_status", "lux", "rssi", "flag",
     ]
     output = io.StringIO(newline="")
     writer = csv.DictWriter(output, fieldnames=fields)

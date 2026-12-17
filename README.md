@@ -1,80 +1,122 @@
-# 宿舍空气质量与通风提醒：9周方案程序原型
+# 宿舍空气质量与通风提醒
 
-当前版本按《室内环境监测系统_9周实施方案》拆成三层，先不依赖硬件即可验证业务逻辑：
+工程学导论课程项目。用 ESP32-S3、DHT22 和 MQ-135 采集宿舍温湿度与相对空气质量指数，通过 MQTT 上传，在网页中显示实时值、历史趋势、三级提醒和通风建议。
 
-- `SensorData`：统一真实传感器和模拟数据接口；
-- `AirMonitor`：滤波、连续超限、回差、恢复观察和提醒去抖；
-- `CsvLogger`：输出可用Excel分析的CSV日志；
-- `run_simulation.py`：运行正常、CO₂升高、开窗恢复、颗粒物尖峰和传感器异常场景；
-- `tests/test_air_monitor.py`：自动化验证核心状态机。
-- `backend/`：FastAPI + SQLite WAL + MQTT订阅后端；
-- `tools/simulate_device.py`：无需硬件即可向后端发送正常、升高、恢复、尖峰和异常场景；
-- `firmware/`：PlatformIO ESP32 + DHT22 + MQ-135 + MQTT固件骨架；
-- `web/`：无构建依赖的基础监控页面。
+> MQ-135 只能提供相对空气质量趋势，不能测量 CO₂ ppm。当前样机没有真实 CO₂ 传感器；CO₂ 字段仅为后续升级预留。
 
-## 运行
+## 当前状态
 
-Windows下使用Python启动模拟器：
+- 后端：FastAPI + SQLite WAL + MQTT，支持设备、历史、阈值、三级告警、导出、清理和备份。
+- 网页：原生 HTML/CSS/JS，支持三级状态条、趋势图、L1/L2/L3 告警、全屏严重提醒、声音、浏览器通知、API Key 和 CSV。
+- 固件：ESP32-S3-DevKitC-1，5 秒采样、QoS 1、LWT、600 条 LittleFS 离线缓存、本地声光报警、WiFi/MQTT 退避和 30 秒看门狗。
+- 测试：Python 单元测试 55 项通过；ESP32-S3 固件编译成功。
+- 仍需现场完成：实物烧录调试、MQ-135 基线校准、断网 10 分钟记录、24/72 小时运行数据和硬件照片。
 
-```powershell
-py .\run_simulation.py --scenario rising
-py .\run_simulation.py --scenario window --csv .\data\window.csv
-py .\run_simulation.py --scenario dust
-py .\run_simulation.py --scenario sensor-error
+## 系统组成
+
+```text
+DHT22 / MQ-135 ─ ESP32-S3 ─ WiFi/MQTT ─ Mosquitto ─ FastAPI/SQLite ─ Web
 ```
 
-运行测试：
+- 固件：`firmware/`
+- 后端：`backend/`
+- 前端：`web/`
+- 模拟器：`tools/simulate_device.py`、`tools/simulate_mqtt_device.py`
+- 测试：`tests/`
+- 文档：`docs/`
+- 部署：`docker-compose.yml`、`Dockerfile`、`start.bat`、`start.sh`
+
+## 快速启动（Docker，推荐）
 
 ```powershell
-py -m unittest discover -s tests -v
+.\start.bat
 ```
 
-## 启动后端
+浏览器打开 `http://127.0.0.1:8000/`。该命令启动 FastAPI、本地 Mosquitto 和 SQLite 数据卷。
+
+本地不使用 Docker：
 
 ```powershell
 py -m pip install -r .\backend\requirements.txt
+$env:AIR_DB_PATH = "$PWD\backend\air_monitor.db"
 py -m uvicorn backend.app:app --host 0.0.0.0 --port 8000
 ```
 
-启动后浏览器访问`http://127.0.0.1:8000/`即可查看监控页面；页面支持设备卡片、趋势图、告警确认和在线状态。
+不设置 `MQTT_HOST` 时，后端以 REST-only 模式运行，仍可用模拟器演示。更多部署和运维说明见 [用户手册](docs/05-用户手册.md)。
 
-## 无硬件模拟联调
-
-先启动后端，再运行模拟设备：
+## 模拟演示
 
 ```powershell
-py .\tools\simulate_device.py --scenario rising --count 12 --interval 2
-py .\tools\simulate_device.py --scenario window --count 12 --interval 2
+py .\tools\simulate_device.py --scenario normal --count 12 --interval 2
+py .\tools\simulate_device.py --scenario rising --count 16 --interval 2
+py .\tools\simulate_device.py --scenario window --count 16 --interval 2
+py .\tools\simulate_device.py --scenario spike --count 8 --interval 2
+py .\tools\simulate_device.py --scenario error --count 4 --interval 2
 ```
 
-可用场景包括 `normal`、`rising`、`window`、`spike` 和 `error`。模拟数据采用与ESP32一致的REST读数格式，并包含预留的 `co2_ppm`、`co2_valid` 和 `sensor_status` 字段。
-
-通过MQTT模拟真实设备链路：
+`rising` 和 `window` 使用 MQ-135 相对指数，不生成网页不可见的隐藏 CO₂ 告警。通过 MQTT 联调：
 
 ```powershell
-py .\tools\simulate_mqtt_device.py --scenario rising --count 12
-py .\tools\simulate_mqtt_device.py --scenario window --count 8
-py .\tools\simulate_mqtt_device.py --scenario rising --count 4 --offline-after 2
+py .\tools\simulate_mqtt_device.py --scenario rising --count 16 --interval 1 --host 127.0.0.1
 ```
 
-MQTT模拟器会发布在线状态、QoS 1读数和离线遗嘱，主题格式与ESP32固件一致。
-
-后端还提供：
-
-- `GET /api/summary`：总览统计；
-- `GET /api/export.csv`：导出读数CSV，可用 `device_id`、`from`、`to` 筛选；
-- `GET/POST /api/ventilation-events`：查询和记录通风事件。
-
-## Docker部署
-
-复制`.env.example`为`.env`，按需填写MQTT和`API_KEY`，然后启动：
+## 固件编译
 
 ```powershell
-docker compose up --build
+cd firmware
+pio run -e esp32s3
 ```
 
-后端默认监听`http://127.0.0.1:8000`，SQLite数据和备份保存在Docker卷中。`deploy/mosquitto.conf`适合本地课程演示；接入真实网络前应关闭匿名MQTT并配置认证/TLS。
+填写 `firmware/include/config.h` 中的 WiFi/MQTT 参数后再烧录。实际接线、BOM、校准和上电检查见 [06-硬件BOM与接线.md](docs/06-硬件BOM与接线.md)。
 
-## 下一步接入硬件
+Windows 且项目路径包含中文时，PlatformIO 的链接器可能无法生成 `.map` 文件；本项目把构建目录放到 `${LOCALAPPDATA}/pio_build/dorm_air_quality`。Linux/macOS 可删除该 `build_dir` 行，或在环境中设置 `LOCALAPPDATA`。
 
-真实传感器只需要实现同样的`SensorData`输出，不需要改动`AirMonitor`。根据9周计划，建议先完成W1-W4的本地闭环和MQTT链路，再在W5加入告警确认，在W6-W8完成网页、72小时稳定性和性能测试。
+## 提醒规则
+
+| 指标 | L1 关注 | L2 警告 | L3 严重 |
+|---|---|---|---|
+| 温度 | >26 或 <20 ℃ | >30 或 <16 ℃ | >36 或 <8 ℃ |
+| 湿度 | >60 或 <40 %RH | >75 或 <30 %RH | 未启用 |
+| 空气指数 | >1.0 | >1.5 | >2.5 |
+
+- 连续 3 个采样点进入同一等级才触发；
+- 5% 回差恢复，降级同样需要连续 3 点；
+- 同一设备、指标、等级 5 分钟静默；
+- 传感器连续 2 次失败后只报传感器故障，不按环境指标报警；
+- 设备超过 90 秒无新读数时判定离线。
+
+## 测试
+
+```powershell
+py -m pip install -r .\backend\requirements-dev.txt
+py -m unittest discover -s tests -v
+```
+
+测试使用 `httpx` 驱动 FastAPI TestClient；后端运行时依赖仍是 `backend/requirements.txt`。
+
+## 文档
+
+- [需求说明书](docs/01-需求说明书.md)
+- [设计文档](docs/02-设计文档.md)
+- [接口协议](docs/03-接口协议.md)
+- [测试报告](docs/04-测试报告.md)
+- [用户手册](docs/05-用户手册.md)
+- [硬件 BOM 与接线](docs/06-硬件BOM与接线.md)
+- [后端说明](backend/README.md)
+- [固件说明](firmware/README.md)
+
+另有方案原文：[室内环境监测系统_9周实施方案.pdf](室内环境监测系统_9周实施方案.pdf)。
+
+## 已知限制与后续工作
+
+- 真实 CO₂、TVOC 和甲醛需要更合适的传感器（如 SCD40/SGP30）；当前不使用 MQ-135 冒充 CO₂。
+- MQ-136/MQ-137/MQ-2 可被旧版 MQTT 主题或外部设备写入并展示；主固件当前只采集 DHT22 和 MQ-135。
+- 网页阈值只影响后端告警；设备端阈值是编译期配置，尚未通过 MQTT `cmd` 动态下发。
+- 未实现固件 TLS、微信推送、完整微信小程序和 1 分钟物化聚合表。
+- 根目录 `src/air_monitor.py` 和 `run_simulation.py` 是早期独立 CO₂ 原型，**不参与当前部署**，仅保留用于算法对比；当前系统的状态机在 `backend/app.py` 和固件中。
+- `miniprogram/` 是未完成的界面占位工程，不属于当前 v1.0 交付范围。
+
+## 版本
+
+- 仓库版本：v1.0.0（截止日期 2026-12-17）
+- 提交前请确认 `.env`、真实 WiFi/MQTT 凭据、数据库和日志不入库。

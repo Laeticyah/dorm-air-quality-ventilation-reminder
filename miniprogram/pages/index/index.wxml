@@ -1,0 +1,15 @@
+<view class="page">
+  <view class="eyebrow">DORM AIR / MINI PROGRAM</view>
+
+  <view class="hero">
+    <view class="hero-mark" aria-hidden="true">⌁</view>
+    <text class="title">宿舍空气监测</text>
+    <text class="subtitle">温度 · 湿度 · 空气指数</text>
+    <view class="ready"><view class="dot"></view><text>原生小程序项目已就绪</text></view>
+  </view>
+
+  <view class="next-step">
+    <text class="section-title">下一步</text>
+    <text class="copy">配置 HTTPS API 地址后，即可接入现有设备数据。</text>
+  </view>
+</view>

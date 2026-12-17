@@ -1,60 +1,115 @@
-# FastAPI + MQTT + SQLite后端
+# FastAPI + MQTT + SQLite 后端
 
 ## 启动
+
+Docker 方式（推荐，一条命令启动后端和本地 Mosquitto）：
+
+```powershell
+.\start.bat
+```
+
+本地 Python 方式：
 
 ```powershell
 py -m pip install -r .\backend\requirements.txt
 $env:AIR_DB_PATH = "$PWD\backend\air_monitor.db"
-$env:MQTT_HOST = "124.222.21.163"
+$env:MQTT_HOST = "127.0.0.1"
 py -m uvicorn backend.app:app --host 0.0.0.0 --port 8000
 ```
 
-不设置`MQTT_HOST`时，仍可使用REST接口进行本地开发和模拟测试。
-启动后访问`http://127.0.0.1:8000/`即可打开监控页面，不需要直接双击HTML文件。
-生产或局域网部署时，请参考根目录`.env.example`配置MQTT用户名、密码和TLS；不要把真实`.env`提交到仓库。
+不设置 `MQTT_HOST` 时，后端以 REST-only 模式工作。也可通过 Docker 连接外部 Broker；此时请在 `.env` 中设置 `MQTT_HOST`、认证和端口。
+
+启动后访问 `http://127.0.0.1:8000/`。页面由 FastAPI 静态托管，不能直接双击 HTML 文件打开。
+
+## 提醒规则
+
+- L1/L2/L3 对应 `notice_* / warn_* / alert_*` 阈值；
+- 连续 3 个采样点进入同一等级才触发；
+- 对当前等级使用 5% 回差，降级同样需要连续 3 点；
+- 同设备、同指标、同等级 5 分钟静默，默认 `ALARM_DEDUP_SECONDS=300`；
+- 传感器连续 2 次失败时生成 `sensor` L2 告警，不按环境指标报警；
+- 设备超过 90 秒没有新上报时生成设备离线告警。
+
+默认值：
+
+| 指标 | L1 | L2 | L3 |
+|---|---|---|---|
+| 温度 | >26 / <20 ℃ | >30 / <16 ℃ | >36 / <8 ℃ |
+| 湿度 | >60 / <40 %RH | >75 / <30 %RH | 未启用 |
+| 空气指数 | >1.0 | >1.5 | >2.5 |
+| CO₂（预留） | >1000 | >1400 | >1800 |
+
+MQ-135 指数是相对趋势，不是 CO₂ 浓度。当前前端不展示 CO₂；真实 CO₂ 字段留给未来传感器升级。
 
 ## 接口
 
-- `GET /api/health`
-- `POST /api/maintenance/cleanup`：按保留周期清理原始读数和历史告警
-- `POST /api/maintenance/backup`：创建SQLite数据库备份
-- `GET /api/maintenance/backups`：列出最近数据库备份
-- `POST /api/readings`
-- `GET /api/devices`
-- `POST /api/devices`：手动注册设备
-- `POST /api/devices/{device_id}/online|offline`：手动更新设备状态
-- `GET/PUT /api/devices/{device_id}`：查看和维护设备名称、房间信息
-- `DELETE /api/devices/{device_id}`：删除设备；有历史数据时需显式传`delete_readings=true`
-- `GET /api/latest?device_id=...`
-- `GET /api/history?device_id=...&metric=aq_index`（也支持`co2_ppm`）
-- `GET /api/readings/page`：按设备和时间范围分页读取原始数据
-- `GET /api/summary`
-- `GET /api/statistics`：查询单项指标的数量、平均值、最大值和最小值
-- `GET /api/statistics/alarms`：查询告警总数、确认数、恢复数和级别分布
-- `GET /api/export.csv?device_id=...`
-- `GET /api/alarms`
-- `GET /api/alarms/page`：按确认状态、设备、时间范围分页查询告警
-- `POST /api/alarms/{id}/ack`
-- `PUT /api/threshold`
-- `GET/POST /api/ventilation-events`
-- `GET /api/ventilation-events/{event_id}/analysis`：分析通风前后CO₂变化
+- `GET /api/health`：健康检查、MQTT 和 API Key 状态。
+- `POST /api/readings`：写入读数，通常由 MQTT 订阅调用。
+- `GET /api/latest?device_id=...`：最新采样；返回体中 `levels` 为当前活动等级。
+- `GET /api/devices`、`POST /api/devices`、`GET/PUT/DELETE /api/devices/{device_id}`：设备管理。
+- `POST /api/devices/{device_id}/online|offline`：手动更新设备状态。
+- `GET /api/history`：按设备、指标、时间范围和 raw/1m/1h 查询。
+- `GET /api/readings/page`：原始读数分页。
+- `GET /api/summary`：总览统计。
+- `GET /api/statistics`、`GET /api/statistics/alarms`：单指标和告警统计。
+- `GET /api/alarms`、`GET /api/alarms/page`：告警查询。
+- `POST /api/alarms/{id}/ack`：确认告警。
+- `PUT /api/threshold`：更新三级阈值；`GET /api/thresholds`：查询已保存阈值。
+- `GET/PUT /api/config`：采样/推送周期，预留供后续 MQTT `cmd` 使用。
+- `GET /api/export.csv`：导出 CSV。
+- `GET/POST /api/ventilation-events`、`GET /api/ventilation-events/{id}/analysis`：通风事件和 CO₂ 效果分析（需真实 CO₂ 数据）。
+- `POST /api/maintenance/cleanup`：清理过期数据。
+- `POST /api/maintenance/clear`：清除指定设备采样、告警和去抖状态，保留设备、阈值和配置。
+- `POST /api/maintenance/backup`、`GET /api/maintenance/backups`：SQLite 备份。
 
-MQTT订阅主题：`home/+/+/data`和`dorm/+/env`，QoS 1。`/api/health`中的`mqtt`表示当前已连接，`mqtt_configured`表示是否配置了MQTT主机。
+### 阈值请求体
 
-兼容旧版ESP32固件的`dorm/{room}/env`消息格式：`dev`→`device_id`、`t`→`temp`、`h`→`humi`、`aq`→`aq_index`、`rs`→`rs_kohm`。MQ-135的`aq`按相对指数处理，不会作为CO₂；`dorm/{room}/status`仅在该房间对应唯一设备时更新设备状态。新固件仍建议使用`home/{room}/{device_id}/data`标准主题和标准JSON字段。
+```json
+{
+  "device_id": "esp32s3-a1",
+  "metric": "temp",
+  "notice_lo": 20,
+  "notice_hi": 26,
+  "warn_lo": 16,
+  "warn_hi": 30,
+  "alert_lo": 8,
+  "alert_hi": 36
+}
+```
 
-读数会写入SQLite。Docker部署使用`air_data`数据卷持久化，默认保留30天；`GET /api/readings/page?device_id=...&limit=100`返回最新历史记录，包含`rs_kohm`。监控页以滚动表格显示最近100条采样，并每5秒刷新。
+后端会检查上限递增、下限递减、同等级上下限关系和允许的下限指标；非法请求返回 HTTP 400。
 
-可使用`py .\tools\simulate_mqtt_device.py --scenario rising`验证Broker到后端的真实MQTT软件链路。模拟器发布`status`在线消息、QoS 1数据和断开时的离线遗嘱。
+### MQTT
 
-默认告警分级与方案一致：温度26/29/30°C、湿度60/70/75%RH、空气指数1.0/1.5/2.5、CO₂ 1000/1400/1800ppm。恢复条件默认使用对应指标的`warn_hi`，实际使用时应通过`PUT /api/threshold`按房间基线调整。
+订阅主题：
 
-超限和恢复均要求连续3次有效采样，避免单点噪声产生告警。设备超过90秒未上报时，在设备查询过程中生成设备离线告警；设备重新上线后自动恢复该告警。
+- `home/+/+/data`
+- `home/+/+/status`
+- `dorm/+/env`（旧版兼容）
+- `dorm/+/status`（旧版兼容）
 
-读数接口兼容后续真实CO₂传感器字段：`co2_ppm`、`co2_valid`和`sensor_status`。当前ESP32固件仍可只上报原有字段，硬件升级后无需修改数据库和前端接口。
+MQTT 连接成功和重连成功都会重新订阅。后端支持 MQTT 用户名、密码和 TLS 环境变量。缓存补传的报文 `flag` 为 `CACHED`，但服务端仍按原始 `ts` 入库。在线/离线使用 retained 状态和 LWT。
 
-数据清理由后台线程按`CLEANUP_INTERVAL_SECONDS`执行，默认原始数据保留30天，可通过`RAW_DATA_RETENTION_DAYS`和`LOG_LEVEL`环境变量配置。
+旧版 `dorm/{room}/env` 字段映射：`dev→device_id`、`t→temp`、`h→humi`、`aq→aq_index`、`rs→rs_kohm`。同时保存 `mq136_rs/mq136_aq`、`mq137_rs/mq137_aq`、`mq2_rs/mq2_aq`，但不把它们解释为 ppm 或环境安全结论。主题房间与报文 room 不一致时丢弃。
 
-数据库备份默认写入`backups`目录，可通过`BACKUP_DIR`环境变量修改。通风效果以通风前后CO₂下降至少100ppm作为有效的演示判据，实际验收时应结合现场采样间隔校准。
+### 安全
 
-配置`API_KEY`后，除健康检查外的所有`/api/*`接口都要求请求头`X-API-Key`。生产环境应同时配置`CORS_ORIGINS`和`MAX_QUERY_RANGE_SECONDS`，避免开放跨域和超大时间范围查询。
+- 设置 `API_KEY` 后，除 `/api/health` 外所有 `/api/*` 请求必须带 `X-API-Key`；网页右上角“设置 API 密钥”可在当前浏览器会话中输入。
+- 生产环境应配置 `CORS_ORIGINS` 白名单、TLS 或反向代理，并关闭 MQTT 匿名访问。
+- `.env`、数据库和真实 MQTT 凭据不要提交到 Git。
+
+## 部署与数据
+
+- Docker Compose 默认后端连接服务名 `mosquitto`；云端 Broker 可通过 `.env` 覆盖。
+- 数据默认保留 30 天，清理周期由 `CLEANUP_INTERVAL_SECONDS` 控制。
+- 数据库备份默认写入 `BACKUP_DIR`。
+- Dockerfile 只复制 `backend/` 和 `web/`，`.dockerignore` 排除 `.env`、数据库和测试数据。
+
+## 测试
+
+```powershell
+py -m pip install -r .\backend\requirements-dev.txt
+py -m unittest discover -s tests -v
+```
+
+当前测试为 55 项。`requirements-dev.txt` 中的 `httpx` 是 FastAPI TestClient 的测试依赖，不是运行时依赖。
