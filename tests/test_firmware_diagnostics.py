@@ -64,6 +64,42 @@ class FirmwareDiagnosticsTests(unittest.TestCase):
         self.assertTrue(example.exists())
         self.assertIn("YOUR_WIFI_SSID", example.read_text(encoding="utf-8"))
 
+    def test_firmware_merges_four_gas_normalization_and_calibration(self) -> None:
+        root = Path(__file__).parent.parent
+        source = (root / "firmware" / "src" / "main.cpp").read_text(encoding="utf-8")
+        header = (root / "firmware" / "include" / "config.h").read_text(encoding="utf-8")
+
+        for token in (
+            "MQ136_PIN = 2",
+            "MQ137_PIN = 6",
+            "MQ2_PIN = 7",
+            "MQ135_DEFAULT_R0_KOHM = 126.1f",
+            "MQ136_DEFAULT_R0_KOHM = 230.4f",
+            "MQ137_DEFAULT_R0_KOHM = 48.7f",
+            "MQ2_DEFAULT_R0_KOHM = 836.5f",
+            "AQ_TREF = 8.5f",
+            "AQ_RHREF = 66.7f",
+            "WARMUP_MS = 20UL * 60UL * 1000UL",
+            "MQTT_CLIENT_TIMEOUT_MS = 3000",
+        ):
+            self.assertIn(token, header)
+        for token in (
+            '"r0_mq135"',
+            '"r0_mq136"',
+            '"r0_mq137"',
+            '"r0_mq2"',
+            'preferences.begin("gas"',
+            '"aqn"',
+            '"mq136_aqn"',
+            '"mq137_aqn"',
+            '"mq2_aqn"',
+            '"reconn"',
+            "computeNormalization",
+            "calibrateAll",
+            "mqttReconnectCount",
+        ):
+            self.assertIn(token, source)
+
     def test_firmware_uses_receive_safe_sensor_failure_handling(self) -> None:
         source = (
             Path(__file__).parent.parent / "firmware" / "src" / "main.cpp"

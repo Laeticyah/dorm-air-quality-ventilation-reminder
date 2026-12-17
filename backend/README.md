@@ -94,7 +94,7 @@ py -m uvicorn backend.app:app --host 0.0.0.0 --port 8000
 
 MQTT 连接成功和重连成功都会重新订阅。后端支持 MQTT 用户名、密码和 TLS 环境变量。缓存补传的报文 `flag` 为 `CACHED`，但服务端仍按原始 `ts` 入库。在线/离线使用 retained 状态和 LWT。
 
-旧版 `dorm/{room}/env` 字段映射：`dev→device_id`、`t→temp`、`h→humi`、`aq→aq_index`、`rs→rs_kohm`。同时保存 `mq136_rs/mq136_aq`、`mq137_rs/mq137_aq`、`mq2_rs/mq2_aq`，但不把它们解释为 ppm 或环境安全结论。主题房间与报文 room 不一致时丢弃。当前实物正在通过这条兼容路径上报，并额外发送 `aqn`、`mq136_aqn`、`mq137_aqn`、`mq2_aqn`、`reconn`；当前后端尚未映射这些字段。
+旧版 `dorm/{room}/env` 字段映射：`dev→device_id`、`t→temp`、`h→humi`、`aq→aq_index`、`rs→rs_kohm`。同时保存 `mq136_rs/mq136_aq`、`mq137_rs/mq137_aq`、`mq2_rs/mq2_aq`，但不把它们解释为 ppm 或环境安全结论。主题房间与报文 room 不一致时丢弃。当前实物正在通过这条兼容路径上报，并发送 `aqn`、`mq136_aqn`、`mq137_aqn`、`mq2_aqn`、`reconn`。后端在字段存在时用 `aqn`/`mq*_aqn` 覆盖页面和告警使用的 `aq_index`/`mq*_aq`；`reconn` 当前不入库。任一气体通道的 `rs` 为 0 时，该通道指数记为 -1 并标记为 `SENSOR_ERR`，避免把 ADC 故障误当成空气指数。
 
 `dorm/{room}/err` 报文格式为 `{ts,dev,room,err,detail,rssi}`。后端把普通故障记录为 `SENSOR_ERR` 读数，连续 2 次生成 `sensor` L2；`detail=recovered` 记录一次恢复读数并标记告警恢复。主题和报文的 `room` 必须一致；缺少 `dev` 或 `err` 的报文忽略。
 
@@ -118,4 +118,4 @@ py -m pip install -r .\backend\requirements-dev.txt
 py -m unittest discover -s tests -v
 ```
 
-当前测试为 65 项。`requirements-dev.txt` 中的 `httpx` 是 FastAPI TestClient 的测试依赖，不是运行时依赖。
+当前测试为 69 项。`requirements-dev.txt` 中的 `httpx` 是 FastAPI TestClient 的测试依赖，不是运行时依赖。

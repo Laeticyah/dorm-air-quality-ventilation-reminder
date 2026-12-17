@@ -352,7 +352,7 @@
       </nav>
       <div class="sidebar-note">
         <strong>数据说明</strong>
-        MQ-135空气指数用于观察变化趋势，不作为气体浓度单位或健康诊断。
+        MQ-135温湿度归一化指数用于观察变化趋势，不作为气体浓度单位或健康诊断。
       </div>
     </aside>
 
@@ -407,8 +407,8 @@
         </article>
         <article class="surface metric-card warning">
           <div class="metric-top"><span>空气指数</span><span class="metric-symbol" aria-hidden="true">MQ-135</span></div>
-          <div id="aqValue" class="metric-value">--<span class="metric-unit">相对值</span></div>
-          <div id="aqHint" class="metric-foot">MQ-135相对空气指数</div>
+          <div id="aqValue" class="metric-value">--<span class="metric-unit">归一化</span></div>
+          <div id="aqHint" class="metric-foot">MQ-135温湿度归一化指数</div>
         </article>
         <article class="surface metric-card warning">
           <div class="metric-top"><span>硫化氢趋势</span><span class="metric-symbol">MQ-136</span></div>
@@ -426,7 +426,7 @@
           <div id="mq2Hint" class="metric-foot">相对指数 · 不替代消防报警器</div>
         </article>
       </section>
-      <p class="helper">小图为近 30 分钟每分钟均值，各路独立缩放。百分比为最近 5 分钟均值相对前 5 分钟的变化。MQ 有交叉敏感性，不能据此识别气体、推算浓度或判定安全。</p>
+      <p class="helper">四路指数已按设备端温湿度模型归一化（参考 8.5℃ / 66.7%RH）；设备缺少温湿度时归一化值可能为空。小图为近 30 分钟每分钟均值，各路独立缩放。百分比为最近 5 分钟均值相对前 5 分钟的变化。MQ 有交叉敏感性，不能据此识别气体、推算浓度或判定安全。</p>
       <section class="section grid-two" id="reports" aria-label="通风与采样">
         <article class="surface panel report">
           <div class="report-head"><h3>通风前后对比</h3><select id="ventHistory" aria-label="最近十次通风记录" hidden></select></div>
@@ -546,7 +546,7 @@
               <div class="field"><label for="alertHiInput">L3 严重上限</label><input id="alertHiInput" type="number" step="any" inputmode="decimal" placeholder="不设"></div>
             </div>
           </div>
-          <p class="helper">三档阈值分别对应关注（L1）、警告（L2）、严重（L3）；加性规则：连续 3 个采样点进入某档才触发，恢复带 5% 回差，同指标同等级 5 分钟静默。下限仅对温度和湿度开放。MQ-135 空气指数是相对趋势值，不是气体浓度；请结合宿舍基线与现场情况校准。</p>
+          <p class="helper">三档阈值分别对应关注（L1）、警告（L2）、严重（L3）；加性规则：连续 3 个采样点进入某档才触发，恢复带 5% 回差，同指标同等级 5 分钟静默。下限仅对温度和湿度开放。MQ-135 温湿度归一化指数是相对趋势值，不是气体浓度；请结合宿舍基线与现场情况校准。</p>
         </form>
       </section>
 
@@ -844,16 +844,16 @@
       renderSparks(reading);
       $("tempValue").innerHTML = `${escapeHtml(number(reading?.temp))}<span class="metric-unit">°C</span>`;
       $("humiValue").innerHTML = `${escapeHtml(number(reading?.humi))}<span class="metric-unit">%RH</span>`;
-      $("aqValue").innerHTML = `${escapeHtml(number(reading?.aq_index, 2))}<span class="metric-unit">相对值</span>`;
+      $("aqValue").innerHTML = `${escapeHtml(number(reading?.aq_index, 2))}<span class="metric-unit">归一化</span>`;
       $("aqHint").textContent = reading?.rs_kohm === null || reading?.rs_kohm === undefined
-        ? "MQ-135相对空气指数" : `MQ-135趋势指标 · Rs ${number(reading.rs_kohm, 2)} kΩ`;
+        ? "MQ-135温湿度归一化指数" : `MQ-135归一化指数 · Rs ${number(reading.rs_kohm, 2)} kΩ`;
       for (const sensor of gasSensors) {
         const index = reading?.[`${sensor.key}_aq`];
         const rs = reading?.[`${sensor.key}_rs`];
         $(`${sensor.key}Value`).textContent = !reading
           ? "暂无数据" : validGasIndex(index) ? number(index, 2) : "无有效指数";
         const rsLabel = rs === null || rs === undefined ? "Rs 暂无数据" : `Rs ${number(rs, 2)} kΩ`;
-        const qualifier = " · 相对指数参考";
+        const qualifier = " · 温湿度归一化指数";
         $(`${sensor.key}Hint`).textContent = `${rsLabel}${qualifier}`;
       }
     }
@@ -865,11 +865,11 @@
       const rows = [
         ["设备连接", device?.online ? "在线" : "离线", device?.online ? "最近 90 秒内有上报" : "设备可能断网或停止上报"],
         ["传感器状态", reading.sensor_status || reading.flag || "未知", "来自设备上报"],
-        ["MQ-135 Rs", reading.rs_kohm, "kΩ · 用于推算相对空气指数"],
+        ["MQ-135 Rs", reading.rs_kohm, "kΩ · 用于推算温湿度归一化指数"],
         ...gasSensors.map(sensor => [
           `${sensor.label}（${sensor.key.toUpperCase()}）`,
           gasIndexText(reading[`${sensor.key}_aq`]),
-          "相对指数 · 仅供趋势参考"
+          "温湿度归一化指数 · 仅供趋势参考"
         ]),
         ["Wi-Fi 信号", reading.rssi, "dBm · 信号强弱参考"]
       ];
@@ -1023,10 +1023,10 @@
       const drawPoints = thinPoints(valid);
       $("chartEmpty").style.display = valid.length ? "none" : "grid";
       const labels = {
-        aq_index: "空气指数（相对值）",
-        mq136_aq: "硫化氢（MQ-136 相对指数）",
-        mq137_aq: "氨气（MQ-137 相对指数）",
-        mq2_aq: "烟雾（MQ-2 相对指数）",
+        aq_index: "空气指数（温湿度归一化）",
+        mq136_aq: "硫化氢（MQ-136 归一化指数）",
+        mq137_aq: "氨气（MQ-137 归一化指数）",
+        mq2_aq: "烟雾（MQ-2 归一化指数）",
         temp: "温度（°C）",
         humi: "湿度（%RH）"
       };

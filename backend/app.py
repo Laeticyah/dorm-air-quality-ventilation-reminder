@@ -706,6 +706,32 @@ def update_device_status(device_id: str, online: bool, timestamp: int | None = N
         db.commit()
 
 
+GAS_NORMALIZED_PAIRS = (
+    ("aq_index", "aqn", "rs_kohm"),
+    ("mq136_aq", "mq136_aqn", "mq136_rs"),
+    ("mq137_aq", "mq137_aqn", "mq137_rs"),
+    ("mq2_aq", "mq2_aqn", "mq2_rs"),
+)
+
+
+def prefer_normalized_gas_values(payload_data: dict[str, Any]) -> None:
+    """Use temperature/humidity-normalized indices when the device sends them.
+
+    w3_mqtt/11.1 reports both raw (aq, mq136_aq...) and normalized
+    (aqn, mq136_aqn...) values. A zero Rs marks an ADC-faulted secondary
+    channel in the legacy packet; it must not be treated as a clean gas index.
+    """
+    channel_bad = False
+    for metric, normalized, rs_key in GAS_NORMALIZED_PAIRS:
+        if payload_data.get(normalized) is not None:
+            payload_data[metric] = payload_data[normalized]
+        if rs_key in payload_data and payload_data.get(rs_key) == 0:
+            payload_data[metric] = -1
+            channel_bad = True
+    if channel_bad and str(payload_data.get("sensor_status", "OK")).upper() == "OK":
+        payload_data["sensor_status"] = "SENSOR_ERR"
+
+
 def mqtt_message(_client: Any, _userdata: Any, message: Any) -> None:
     try:
         payload_data = json.loads(message.payload.decode("utf-8"))
@@ -724,19 +750,24 @@ def mqtt_message(_client: Any, _userdata: Any, message: Any) -> None:
                 "humi": payload_data.get("h"),
                 "aq_raw": payload_data.get("aq_raw"),
                 "aq_index": payload_data.get("aq"),
+                "aqn": payload_data.get("aqn"),
                 "rs_kohm": payload_data.get("rs"),
                 "mq136_rs": payload_data.get("mq136_rs"),
                 "mq136_aq": payload_data.get("mq136_aq"),
+                "mq136_aqn": payload_data.get("mq136_aqn"),
                 "mq137_rs": payload_data.get("mq137_rs"),
                 "mq137_aq": payload_data.get("mq137_aq"),
+                "mq137_aqn": payload_data.get("mq137_aqn"),
                 "mq2_rs": payload_data.get("mq2_rs"),
                 "mq2_aq": payload_data.get("mq2_aq"),
+                "mq2_aqn": payload_data.get("mq2_aqn"),
                 "co2_ppm": None,
                 "co2_valid": False,
                 "sensor_status": payload_data.get("sensor_status", "OK"),
                 "rssi": payload_data.get("rssi"),
                 "flag": payload_data.get("flag", "OK"),
             }
+        prefer_normalized_gas_values(payload_data)
         payload = ReadingIn.model_validate(payload_data)
         save_reading(payload)
     except Exception as exc:

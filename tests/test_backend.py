@@ -956,6 +956,76 @@ class BackendTests(unittest.TestCase):
         with closing(backend.connect_db()) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM reading WHERE device_id='bad'").fetchone()[0], 0)
 
+    def test_legacy_payload_prefers_normalized_gas_values_and_flags_bad_channel(self) -> None:
+        payload = {
+            "ts": 2000,
+            "dev": "norm-board",
+            "room": "dorm-314",
+            "t": 22,
+            "h": 50,
+            "rs": 100,
+            "aq": 0.8,
+            "aqn": 1.2,
+            "mq136_rs": 0,
+            "mq136_aq": 0.5,
+            "mq136_aqn": 0.7,
+            "mq137_rs": 40,
+            "mq137_aq": 0.8,
+            "mq137_aqn": 1.1,
+            "mq2_rs": 500,
+            "mq2_aq": 1.2,
+            "mq2_aqn": 1.4,
+            "reconn": 2,
+        }
+        backend.mqtt_message(
+            None,
+            None,
+            SimpleNamespace(
+                topic="dorm/dorm-314/env",
+                payload=json.dumps(payload).encode("utf-8"),
+            ),
+        )
+        latest = backend.latest("norm-board")[0]
+        self.assertEqual(latest["aq_index"], 1.2)
+        self.assertEqual(latest["mq136_aq"], -1)
+        self.assertEqual(latest["mq137_aq"], 1.1)
+        self.assertEqual(latest["mq2_aq"], 1.4)
+        self.assertEqual(latest["sensor_status"], "SENSOR_ERR")
+
+    def test_standard_payload_prefers_normalized_values_when_present(self) -> None:
+        backend.mqtt_message(
+            None,
+            None,
+            SimpleNamespace(
+                topic="home/dorm-314/std-board/data",
+                payload=json.dumps(
+                    {
+                        "device_id": "std-board",
+                        "room": "dorm-314",
+                        "ts": 2001,
+                        "temp": 22,
+                        "humi": 50,
+                        "aq_index": 0.8,
+                        "aqn": 1.2,
+                        "mq136_rs": 100,
+                        "mq136_aq": 0.5,
+                        "mq136_aqn": 1.1,
+                        "mq137_rs": 40,
+                        "mq137_aq": 0.6,
+                        "mq137_aqn": 0.9,
+                        "mq2_rs": 500,
+                        "mq2_aq": 1.0,
+                        "mq2_aqn": 1.3,
+                    }
+                ).encode("utf-8"),
+            ),
+        )
+        latest = backend.latest("std-board")[0]
+        self.assertEqual(latest["aq_index"], 1.2)
+        self.assertEqual(latest["mq136_aq"], 1.1)
+        self.assertEqual(latest["mq137_aq"], 0.9)
+        self.assertEqual(latest["mq2_aq"], 1.3)
+
     def test_mqtt_status_callback_updates_device_state(self) -> None:
         backend.create_device(
             backend.DeviceCreate(device_id="mqtt-status", room="dorm-mqtt")

@@ -13,6 +13,41 @@
 #include "config.h"
 
 // ---------------------------------------------------------------------------
+// Four gas channels (w3_mqtt/11.1 wiring, calibration and normalization)
+// ---------------------------------------------------------------------------
+struct GasCh {
+  const char *key;
+  const char *name;
+  const char *r0Key;
+  uint8_t pin;
+  float r0;
+  float kT;
+  float kRH;
+  float rs;
+  float aq;
+  float aqn;
+  int raw;
+  bool fault;
+  const char *why;
+};
+
+GasCh gasChannels[] = {
+    {"mq135", "MQ-135", "r0_mq135", MQ135_PIN, MQ135_DEFAULT_R0_KOHM,
+     0.0488f, -0.00140f, 0, 0, 0, 0, false, ""},
+    {"mq136", "MQ-136", "r0_mq136", MQ136_PIN, MQ136_DEFAULT_R0_KOHM,
+     0.0405f, -0.00080f, 0, 0, 0, 0, false, ""},
+    {"mq137", "MQ-137", "r0_mq137", MQ137_PIN, MQ137_DEFAULT_R0_KOHM,
+     0.0086f, -0.01090f, 0, 0, 0, 0, false, ""},
+    {"mq2", "MQ-2", "r0_mq2", MQ2_PIN, MQ2_DEFAULT_R0_KOHM,
+     0.0412f, 0.00270f, 0, 0, 0, 0, false, ""},
+};
+constexpr size_t GAS_N = sizeof(gasChannels) / sizeof(gasChannels[0]);
+constexpr float GAS_DEFAULT_R0[] = {
+    MQ135_DEFAULT_R0_KOHM, MQ136_DEFAULT_R0_KOHM,
+    MQ137_DEFAULT_R0_KOHM, MQ2_DEFAULT_R0_KOHM};
+bool normalizationEnabled = NORMALIZATION_ENABLED_DEFAULT;
+
+// ---------------------------------------------------------------------------
 // Local fallback alarm
 // The backend is the source of truth for the web UI; this small state machine
 // lets the hardware still indicate a problem when the network is unavailable.
@@ -72,7 +107,6 @@ DHT dht(DHT_PIN, DHT_TYPE);
 WiFiClient wifiClient;
 MQTTClient mqtt(1024);
 Preferences preferences;
-float mq135R0 = MQ135_DEFAULT_R0_KOHM;
 
 String dataTopic;
 String statusTopic;
@@ -89,6 +123,9 @@ uint32_t lastSampleAt = 0;
 uint32_t lastCacheFlushAt = 0;
 uint32_t lastTxSuccessAt = 0;
 uint32_t lastRgbUpdateAt = 0;
+uint32_t mqttReconnectCount = 0;
+uint32_t mqttDownAt = 0;
+bool mqttEverConnected = false;
 String serialCommand;
 
 // ---------------------------------------------------------------------------
@@ -302,18 +339,63 @@ void flushCache(uint32_t now) {
 // ---------------------------------------------------------------------------
 // Sensors
 // ---------------------------------------------------------------------------
-float readMqResistance(int &averageRaw) {
+void readGas(GasCh &channel) {
   long sum = 0;
-  const int samples = 20;
-  for (int index = 0; index < samples; index++) {
-    sum += analogRead(MQ135_PIN);
-    delay(2);
+  int minimum = 4095;
+  int maximum = 0;
+  for (uint8_t index = 0; index < GAS_SAMPLE_COUNT; index++) {
+    const int reading = analogRead(channel.pin);
+    minimum = min(minimum, reading);
+    maximum = max(maximum, reading);
+    sum += reading;
+    delay(GAS_SAMPLE_GAP_MS);
   }
-  averageRaw = static_cast<int>(sum / samples);
-  const float pinVoltage = (sum / static_cast<float>(samples)) * 3.3f / 4095.0f;
-  const float sensorVoltage = pinVoltage * MQ135_DIVIDER;
-  if (sensorVoltage < 0.02f || sensorVoltage >= MQ135_VC) return NAN;
-  return (MQ135_VC - sensorVoltage) / sensorVoltage * MQ135_RL_KOHM;
+  const float averageRaw = sum / static_cast<float>(GAS_SAMPLE_COUNT);
+  channel.raw = static_cast<int>(averageRaw);
+  const float pinVoltage = averageRaw * 3.3f / 4095.0f;
+  float sensorVoltage = pinVoltage * MQ135_DIVIDER;
+  if (sensorVoltage < 0.02f) sensorVoltage = 0.02f;
+  const float rs = (MQ135_VC - sensorVoltage) / sensorVoltage * MQ135_RL_KOHM;
+
+  channel.fault = false;
+  channel.why = "";
+  if (minimum >= ADC_SAT_HIGH) {
+    channel.fault = true;
+    channel.why = "adc_saturated";
+  } else if (maximum <= ADC_SAT_LOW) {
+    channel.fault = true;
+    channel.why = "adc_zero";
+  } else if (sensorVoltage >= MQ135_VC) {
+    channel.fault = true;
+    channel.why = "voltage_overflow";
+  }
+
+  if (channel.fault) {
+    channel.rs = 0.0f;
+    channel.aq = -1.0f;
+    channel.aqn = -1.0f;
+    return;
+  }
+  channel.rs = rs;
+  channel.aq = channel.r0 > 1.0f ? channel.r0 / rs : -1.0f;
+  channel.aqn = channel.aq;
+}
+
+void computeNormalization(float temperature, float humidity, bool dhtValid) {
+  for (size_t i = 0; i < GAS_N; i++) {
+    GasCh &channel = gasChannels[i];
+    if (!dhtValid || channel.fault || channel.r0 <= 1.0f ||
+        channel.rs <= 0.1f) {
+      channel.aqn = -1.0f;
+      continue;
+    }
+    float correction = 1.0f;
+    if (normalizationEnabled) {
+      correction = expf(channel.kT * (temperature - AQ_TREF) +
+                        channel.kRH * (humidity - AQ_RHREF));
+    }
+    channel.aqn = channel.aq * correction;
+  }
 }
 
 Measurement readMeasurement() {
@@ -321,6 +403,7 @@ Measurement readMeasurement() {
   const float temperature = dht.readTemperature();
   const float humidity = dht.readHumidity();
   result.dhtValid = !isnan(temperature) && !isnan(humidity) &&
+                    !(temperature == 0.0f && humidity == 0.0f) &&
                     temperature >= -40.0f && temperature <= 80.0f &&
                     humidity >= 0.0f && humidity <= 100.0f;
   if (result.dhtValid) {
@@ -331,29 +414,35 @@ Measurement readMeasurement() {
     dhtFailureCount++;
   }
 
-  int raw = 0;
-  const float rs = readMqResistance(raw);
-  if (!isnan(rs) && rs > 0.0f && raw > 0) {
-    result.mqValid = true;
-    result.aqRaw = raw;
-    result.rsKohm = rs;
-    result.aqIndex = mq135R0 / rs;
-    mqFailureCount = 0;
-  } else if (mqFailureCount < 2) {
-    mqFailureCount++;
+  bool anyGasFault = false;
+  for (size_t i = 0; i < GAS_N; i++) {
+    readGas(gasChannels[i]);
+    if (gasChannels[i].fault) anyGasFault = true;
   }
+  if (anyGasFault) {
+    if (mqFailureCount < 2) mqFailureCount++;
+  } else {
+    mqFailureCount = 0;
+  }
+  computeNormalization(temperature, humidity, result.dhtValid);
+
+  result.mqValid = !gasChannels[0].fault && gasChannels[0].rs > 0.0f;
+  result.aqRaw = result.mqValid ? gasChannels[0].raw : 0;
+  result.rsKohm = result.mqValid ? gasChannels[0].rs : NAN;
+  result.aqIndex = result.mqValid ? gasChannels[0].aqn : NAN;
   sensorFault = dhtFailureCount >= 2 || mqFailureCount >= 2;
   return result;
 }
 
 String buildReadingPayload(const Measurement &measurement) {
   JsonDocument doc;
+  const time_t now = time(nullptr);
+  const bool timeValid = now > static_cast<time_t>(NTP_VALID_AFTER);
   if (USE_LEGACY_TOPIC) {
-    // Keep the field names used by the course's dorm/{room}/env contract.
-    // sensor_status and flag are additive fields used by our backend for
-    // fault tracking and cached replay.
-    const time_t now = time(nullptr);
-    if (now > 100000) doc["ts"] = static_cast<uint32_t>(now);
+    // w3_mqtt/11.1 legacy field names, plus backend-only status fields.
+    // Raw aq and normalized aqn are both sent so the server can switch
+    // without losing the original device values.
+    if (timeValid) doc["ts"] = static_cast<uint32_t>(now);
     else doc["ts"] = nullptr;
     doc["dev"] = DEVICE_ID;
     doc["room"] = ROOM;
@@ -364,15 +453,21 @@ String buildReadingPayload(const Measurement &measurement) {
       doc["t"] = nullptr;
       doc["h"] = nullptr;
     }
-    if (measurement.mqValid) {
-      doc["rs"] = measurement.rsKohm;
-      doc["aq"] = measurement.aqIndex;
-      doc["aq_raw"] = measurement.aqRaw;
-    } else {
-      doc["rs"] = nullptr;
-      doc["aq"] = nullptr;
-      doc["aq_raw"] = nullptr;
-    }
+    doc["rs"] = gasChannels[0].fault ? 0.0f : gasChannels[0].rs;
+    doc["aq"] = gasChannels[0].aq;
+    doc["aqn"] = gasChannels[0].aqn;
+    if (gasChannels[0].fault) doc["aq_raw"] = nullptr;
+    else doc["aq_raw"] = gasChannels[0].raw;
+    doc["mq136_rs"] = gasChannels[1].fault ? 0.0f : gasChannels[1].rs;
+    doc["mq136_aq"] = gasChannels[1].aq;
+    doc["mq136_aqn"] = gasChannels[1].aqn;
+    doc["mq137_rs"] = gasChannels[2].fault ? 0.0f : gasChannels[2].rs;
+    doc["mq137_aq"] = gasChannels[2].aq;
+    doc["mq137_aqn"] = gasChannels[2].aqn;
+    doc["mq2_rs"] = gasChannels[3].fault ? 0.0f : gasChannels[3].rs;
+    doc["mq2_aq"] = gasChannels[3].aq;
+    doc["mq2_aqn"] = gasChannels[3].aqn;
+    doc["reconn"] = mqttReconnectCount;
     doc["sensor_status"] = sensorFault ? "SENSOR_ERR" : "OK";
     doc["rssi"] = WiFi.RSSI();
     doc["flag"] = sensorFault ? "SENSOR_ERR" : "OK";
@@ -382,8 +477,7 @@ String buildReadingPayload(const Measurement &measurement) {
   }
   doc["device_id"] = DEVICE_ID;
   doc["room"] = ROOM;
-  const time_t now = time(nullptr);
-  if (now > 100000) doc["ts"] = static_cast<uint32_t>(now);
+  if (timeValid) doc["ts"] = static_cast<uint32_t>(now);
   else doc["ts"] = nullptr;
   if (measurement.dhtValid) {
     doc["temp"] = measurement.temperature;
@@ -392,17 +486,23 @@ String buildReadingPayload(const Measurement &measurement) {
     doc["temp"] = nullptr;
     doc["humi"] = nullptr;
   }
-  if (measurement.mqValid) {
-    doc["aq_raw"] = measurement.aqRaw;
-    doc["aq_index"] = measurement.aqIndex;
-    doc["rs_kohm"] = measurement.rsKohm;
-  } else {
-    doc["aq_raw"] = nullptr;
-    doc["aq_index"] = nullptr;
-    doc["rs_kohm"] = nullptr;
-  }
+  if (gasChannels[0].fault) doc["aq_raw"] = nullptr;
+  else doc["aq_raw"] = gasChannels[0].raw;
+  doc["aq_index"] = gasChannels[0].aq;
+  doc["aqn"] = gasChannels[0].aqn;
+  doc["rs_kohm"] = gasChannels[0].fault ? 0.0f : gasChannels[0].rs;
+  doc["mq136_rs"] = gasChannels[1].fault ? 0.0f : gasChannels[1].rs;
+  doc["mq136_aq"] = gasChannels[1].aq;
+  doc["mq136_aqn"] = gasChannels[1].aqn;
+  doc["mq137_rs"] = gasChannels[2].fault ? 0.0f : gasChannels[2].rs;
+  doc["mq137_aq"] = gasChannels[2].aq;
+  doc["mq137_aqn"] = gasChannels[2].aqn;
+  doc["mq2_rs"] = gasChannels[3].fault ? 0.0f : gasChannels[3].rs;
+  doc["mq2_aq"] = gasChannels[3].aq;
+  doc["mq2_aqn"] = gasChannels[3].aqn;
   doc["co2_ppm"] = nullptr;
   doc["co2_valid"] = false;
+  doc["reconn"] = mqttReconnectCount;
   doc["sensor_status"] = sensorFault ? "SENSOR_ERR" : "OK";
   doc["rssi"] = WiFi.RSSI();
   doc["flag"] = sensorFault ? "SENSOR_ERR" : "OK";
@@ -536,7 +636,7 @@ void updateLocalAlarm(const Measurement &measurement) {
       updateLocalMetric(tempAlarm, measurement.temperature, TEMP_ALARM);
       updateLocalMetric(humiAlarm, measurement.humidity, HUMI_ALARM);
     }
-    if (measurement.mqValid) {
+    if (measurement.mqValid && measurement.aqIndex >= 0.0f) {
       updateLocalMetric(aqAlarm, measurement.aqIndex, AQ_ALARM);
     }
   }
@@ -638,6 +738,7 @@ void serviceWifi(uint32_t now) {
       Serial.printf("[WIFI] Disconnected; status=%d\n",
                     static_cast<int>(WiFi.status()));
       mqttRetryDelay = MQTT_RETRY_MIN_MS;
+      if (mqttDownAt == 0) mqttDownAt = now;
     }
   }
   if (connected) {
@@ -674,6 +775,18 @@ void serviceMqtt(uint32_t now) {
                              ? mqtt.connect(clientId.c_str(), MQTT_USERNAME, MQTT_PASSWORD)
                              : mqtt.connect(clientId.c_str());
   if (connected) {
+    if (mqttEverConnected) {
+      mqttReconnectCount++;
+      Serial.printf("[NET] MQTT reconnected (count=%lu)\n",
+                    static_cast<unsigned long>(mqttReconnectCount));
+    } else {
+      mqttEverConnected = true;
+    }
+    if (mqttDownAt != 0) {
+      Serial.printf("[NET] Link restored after %lu s\n",
+                    static_cast<unsigned long>((now - mqttDownAt) / 1000UL));
+      mqttDownAt = 0;
+    }
     mqttWasConnected = true;
     mqttRetryDelay = MQTT_RETRY_MIN_MS;
     Serial.println("[MQTT] Connected");
@@ -683,6 +796,7 @@ void serviceMqtt(uint32_t now) {
     lastCacheFlushAt = now - CACHE_FLUSH_INTERVAL_MS;
   } else {
     mqttWasConnected = false;
+    if (mqttDownAt == 0) mqttDownAt = now;
     Serial.printf("[MQTT] Connect failed, error=%u return=%u retry_ms=%lu\n",
                   static_cast<unsigned>(mqtt.lastError()),
                   static_cast<unsigned>(mqtt.returnCode()),
@@ -694,27 +808,132 @@ void serviceMqtt(uint32_t now) {
 // ---------------------------------------------------------------------------
 // Serial diagnostics / calibration
 // ---------------------------------------------------------------------------
+void printDeviceStatus() {
+  Serial.printf(
+      "[STATUS] wifi=%d mqtt=%d cache=%u local_level=%u fault=%d "
+      "reconn=%lu norm=%s\n",
+      WiFi.status() == WL_CONNECTED ? 1 : 0, mqtt.connected() ? 1 : 0,
+      cacheCount, indicatedAlarmLevel, sensorFault ? 1 : 0,
+      static_cast<unsigned long>(mqttReconnectCount),
+      normalizationEnabled ? "on" : "off");
+  for (size_t i = 0; i < GAS_N; i++) {
+    const GasCh &gas = gasChannels[i];
+    Serial.printf(
+        "[GAS] %-6s pin=%u R0=%.1f Rs=%.1f aq=%.2f aqn=%.2f fault=%d %s\n",
+        gas.key, gas.pin, gas.r0, gas.rs, gas.aq, gas.aqn, gas.fault ? 1 : 0,
+        gas.fault ? gas.why : "");
+  }
+}
+
+void loadCalibration() {
+  if (!preferences.begin("gas", false)) {
+    Serial.println("[NVS] failed to open gas calibration namespace");
+    return;
+  }
+  for (size_t i = 0; i < GAS_N; i++) {
+    const float stored = preferences.getFloat(gasChannels[i].r0Key, 0.0f);
+    if (stored > 1.0f) gasChannels[i].r0 = stored;
+  }
+  Preferences legacy;
+  if (legacy.begin("dorm-air", true)) {
+    const float oldR0 = legacy.getFloat("mq135_r0", 0.0f);
+    legacy.end();
+    if (oldR0 > 1.0f && preferences.getFloat("r0_mq135", 0.0f) <= 1.0f) {
+      gasChannels[0].r0 = oldR0;
+      preferences.putFloat("r0_mq135", oldR0);
+      Serial.println("[NVS] migrated legacy mq135_r0 to gas/r0_mq135");
+    }
+  }
+  Serial.println("[NVS] gas calibration loaded:");
+  for (size_t i = 0; i < GAS_N; i++) {
+    Serial.printf("[NVS] %-6s pin=%u R0=%.1f kOhm\n", gasChannels[i].key,
+                  gasChannels[i].pin, gasChannels[i].r0);
+  }
+}
+
+void clearCalibration() {
+  Serial.println("[NVS] clearing four gas R0 values");
+  for (size_t i = 0; i < GAS_N; i++) {
+    preferences.remove(gasChannels[i].r0Key);
+    gasChannels[i].r0 = GAS_DEFAULT_R0[i];
+  }
+  Preferences legacy;
+  if (legacy.begin("dorm-air", false)) {
+    legacy.remove("mq135_r0");
+    legacy.end();
+  }
+  Serial.println("[NVS] defaults restored; gas local alarm will use new baseline");
+}
+
+void calibrateAll() {
+  Serial.println();
+  Serial.println("[CAL] calibrate all four gas sensors (clean air)");
+  Serial.println("[CAL] keep the sensor powered >=2h; do not spray anything");
+  float accumulators[GAS_N] = {};
+  int rounds = 0;
+  for (uint8_t round = 0; round < 30; round++) {
+    for (size_t i = 0; i < GAS_N; i++) {
+      long sampleSum = 0;
+      for (uint8_t sample = 0; sample < 8; sample++) {
+        sampleSum += analogRead(gasChannels[i].pin);
+        delay(2);
+      }
+      float sensorVoltage =
+          (sampleSum / 8.0f) * 3.3f / 4095.0f * MQ135_DIVIDER;
+      if (sensorVoltage < 0.02f) sensorVoltage = 0.02f;
+      accumulators[i] +=
+          (MQ135_VC - sensorVoltage) / sensorVoltage * MQ135_RL_KOHM;
+    }
+    rounds++;
+    if (mqtt.connected()) mqtt.loop();
+    esp_task_wdt_reset();
+    if (round % 10 == 9) Serial.printf("[CAL] progress %d/30\n", round + 1);
+    delay(1000);
+  }
+  for (size_t i = 0; i < GAS_N; i++) {
+    const float r0 = accumulators[i] / rounds;
+    gasChannels[i].r0 = r0;
+    preferences.putFloat(gasChannels[i].r0Key, r0);
+    Serial.printf("[CAL] %-6s Rs=%.2f kOhm -> R0 saved\n", gasChannels[i].key,
+                  r0);
+  }
+  Serial.println("[CAL] done; clean-air aqn should approach 1.00");
+  Serial.println();
+}
+
+void forceMqttReconnectNow() {
+  if (mqtt.connected()) mqtt.disconnect();
+  wifiClient.stop();
+  mqttWasConnected = false;
+  mqttRetryDelay = MQTT_RETRY_MIN_MS;
+  lastMqttAttempt = 0;
+  if (mqttDownAt == 0) mqttDownAt = millis();
+  Serial.println("[NET] manual reconnect requested");
+}
+
 void processSerialCommand(String command) {
   command.trim();
   command.toLowerCase();
-  if (command == "calibrate") {
-    int raw = 0;
-    const float rs = readMqResistance(raw);
-    if (isnan(rs) || rs <= 0.0f || raw <= 0) {
-      Serial.println("[CAL] MQ-135 read failed; calibration not changed.");
-      return;
-    }
-    mq135R0 = rs;
-    preferences.putFloat("mq135_r0", mq135R0);
-    Serial.printf("[CAL] clean-air R0=%.2f kOhm; next aq_index baseline=1.00\n",
-                  mq135R0);
+  if (command == "calibrate" || command == "c") {
+    calibrateAll();
     return;
   }
-  if (command == "status") {
-    Serial.printf(
-        "[STATUS] wifi=%d mqtt=%d cache=%u r0=%.2f local_level=%u fault=%d\n",
-        WiFi.status() == WL_CONNECTED ? 1 : 0, mqtt.connected() ? 1 : 0,
-        cacheCount, mq135R0, indicatedAlarmLevel, sensorFault ? 1 : 0);
+  if (command == "status" || command == "i") {
+    printDeviceStatus();
+    return;
+  }
+  if (command == "clear" || command == "x") {
+    clearCalibration();
+    return;
+  }
+  if (command == "reconnect" || command == "r") {
+    forceMqttReconnectNow();
+    return;
+  }
+  if (command == "norm" || command == "o") {
+    normalizationEnabled = !normalizationEnabled;
+    Serial.printf("[NORM] temperature/humidity normalization %s\n",
+                  normalizationEnabled ? "on" : "off");
     return;
   }
   if (command.length() > 0) {
@@ -782,7 +1001,9 @@ void setup() {
   setLed(LED_RED_PIN, false);
 
   analogReadResolution(12);
-  analogSetPinAttenuation(MQ135_PIN, ADC_11db);
+  for (size_t i = 0; i < GAS_N; i++) {
+    analogSetPinAttenuation(gasChannels[i].pin, ADC_11db);
+  }
   dht.begin();
 
   if (!LittleFS.begin(true)) {
@@ -790,8 +1011,7 @@ void setup() {
   }
   initCache();
 
-  preferences.begin("dorm-air", false);
-  mq135R0 = preferences.getFloat("mq135_r0", MQ135_DEFAULT_R0_KOHM);
+  loadCalibration();
 
   esp_task_wdt_config_t watchdogConfig = {
       WATCHDOG_TIMEOUT_MS, 0, true};
@@ -811,19 +1031,24 @@ void setup() {
 
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
+  WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   lastWifiAttempt = millis();
   configTime(8 * 3600, 0, "pool.ntp.org", "ntp.aliyun.com");
   timeConfigured = true;
 
   mqtt.begin(MQTT_HOST, MQTT_PORT, wifiClient);
-  mqtt.setOptions(30, true, 1500);
+  mqtt.setOptions(30, true, MQTT_CLIENT_TIMEOUT_MS);
   lastSampleAt = millis();
   lastCacheFlushAt = millis();
 
   Serial.printf("[BOOT] device_id=%s room=%s\n", DEVICE_ID, ROOM);
-  Serial.printf("[BOOT] MQTT %s:%u, R0=%.2f kOhm, local fallback alarms enabled\n",
-                MQTT_HOST, MQTT_PORT, mq135R0);
+  Serial.printf(
+      "[BOOT] MQTT %s:%u, %u gas channels, normalization=%s, local alarms enabled\n",
+      MQTT_HOST, MQTT_PORT, static_cast<unsigned>(GAS_N),
+      normalizationEnabled ? "on" : "off");
+  Serial.println("Serial: c/calibrate=calibrate all, i/status=show, "
+                 "x/clear=reset R0, r/reconnect, o/norm=toggle normalization");
 }
 
 void loop() {
@@ -837,9 +1062,19 @@ void loop() {
     const bool linkUp = mqtt.loop();
     if (mqttWasConnected && (!linkUp || !mqtt.connected())) {
       mqttWasConnected = false;
+      if (mqttDownAt == 0) mqttDownAt = now;
+      mqttRetryDelay = MQTT_RETRY_MIN_MS;
       Serial.printf("[MQTT] Disconnected; error=%u\n",
                     static_cast<unsigned>(mqtt.lastError()));
     }
+  }
+
+  static uint32_t lastWarmupLogAt = 0;
+  if (millis() < WARMUP_MS && millis() - lastWarmupLogAt >= 60000UL) {
+    lastWarmupLogAt = millis();
+    Serial.printf(
+        "[WARMUP] powered %lu s; MQ 4-channel heaters are still warming up\n",
+        static_cast<unsigned long>(millis() / 1000UL));
   }
 
   if (now - lastSampleAt >= SAMPLE_INTERVAL_MS) {

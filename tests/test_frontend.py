@@ -51,6 +51,13 @@ class FrontendTests(unittest.TestCase):
         self.assertIn("无有效指数", html)
         self.assertIn("Number(value) >= 0", html)
 
+    def test_dashboard_describes_normalized_gas_indices(self) -> None:
+        html = (Path(__file__).parent.parent / "web" / "index.html").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("归一化", html)
+        self.assertIn("温湿度", html)
+
     def test_dashboard_offers_confirmed_selected_device_data_clear(self) -> None:
         html = (Path(__file__).parent.parent / "web" / "index.html").read_text(
             encoding="utf-8"

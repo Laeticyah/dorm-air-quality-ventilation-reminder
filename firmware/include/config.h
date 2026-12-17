@@ -12,6 +12,13 @@
 constexpr uint8_t DHT_PIN = 5;
 constexpr uint8_t DHT_TYPE = DHT22;
 constexpr uint8_t MQ135_PIN = 1;
+constexpr uint8_t MQ136_PIN = 2;
+constexpr uint8_t MQ137_PIN = 6;
+constexpr uint8_t MQ2_PIN = 7;
+constexpr uint8_t GAS_SAMPLE_COUNT = 20;
+constexpr uint8_t GAS_SAMPLE_GAP_MS = 4;
+constexpr uint16_t ADC_SAT_HIGH = 4090;
+constexpr uint16_t ADC_SAT_LOW = 3;
 constexpr uint8_t RGB_LED_PIN = 48;
 constexpr uint8_t RGB_LED_BRIGHTNESS = 40;
 constexpr bool RGB_STATUS_ENABLED = true;
@@ -58,6 +65,9 @@ constexpr uint32_t MQTT_RETRY_MAX_MS = 30000;
 constexpr uint32_t CACHE_FLUSH_INTERVAL_MS = 1000;
 constexpr uint8_t CACHE_FLUSH_PER_CYCLE = 4;
 constexpr uint32_t WATCHDOG_TIMEOUT_MS = 30000;
+constexpr uint32_t MQTT_CLIENT_TIMEOUT_MS = 3000;
+constexpr uint32_t WARMUP_MS = 20UL * 60UL * 1000UL;
+constexpr uint32_t NTP_VALID_AFTER = 1600000000UL;
 
 // 600 records * 384 bytes = 230400 bytes. The record size leaves room for a
 // larger JSON payload while keeping a fixed-size ring file on LittleFS.
@@ -65,13 +75,20 @@ constexpr uint16_t CACHE_SLOT_COUNT = 600;
 constexpr uint16_t CACHE_RECORD_BYTES = 384;
 
 // ---------------------------------------------------------------------------
-// MQ-135 electrical constants and local fallback alarm thresholds
-// 同后端默认阈值：L1/L2/L3 = 关注/警告/严重。NAN 表示该侧不启用。
+// MQ gas electrical constants, calibration and normalization reference.
+// w3_mqtt/11.1: R0 values are 12-15 night outdoor clean-air medians at
+// 8.5 C / 66.7 %RH. They are defaults only; NVS values take precedence.
 // ---------------------------------------------------------------------------
 constexpr float MQ135_VC = 5.0f;
 constexpr float MQ135_RL_KOHM = 10.0f;
 constexpr float MQ135_DIVIDER = 2.0f;
-constexpr float MQ135_DEFAULT_R0_KOHM = 22.0f;
+constexpr float MQ135_DEFAULT_R0_KOHM = 126.1f;
+constexpr float MQ136_DEFAULT_R0_KOHM = 230.4f;
+constexpr float MQ137_DEFAULT_R0_KOHM = 48.7f;
+constexpr float MQ2_DEFAULT_R0_KOHM = 836.5f;
+constexpr float AQ_TREF = 8.5f;
+constexpr float AQ_RHREF = 66.7f;
+constexpr bool NORMALIZATION_ENABLED_DEFAULT = true;
 
 constexpr float NO_LIMIT = -9999.0f;
 constexpr float TEMP_NOTICE_LO = 20.0f;
